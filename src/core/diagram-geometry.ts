@@ -8,31 +8,73 @@ import type { EdgeStyle } from './edge-style';
 import { readRoutes, readSequenceOffsets, routeKeys } from './manual-routes';
 import type { BendPoint } from './manual-routes';
 
+
 export interface SequenceRow {
   id: string;
+  kind?: SequenceStep['kind'];
+  text: string;
+  depth: number;
+
   from?: string;
   to?: string;
   arrow?: string;
+
   target?: string;
+  action?: string;
+
   participants?: string[];
-  text: string;
-  depth: number;
 }
+
+/*
+export type SequenceRow = SequenceStep & {
+ text: string;
+ depth: number;
+}
+ */
 
 export function sequenceRows(steps: SequenceStep[], depth = 0): SequenceRow[] {
   return steps.flatMap((step): SequenceRow[] => {
-    if (step.kind === 'message') return [{ ...step, depth }];
+
+    //메시지 행인 경우, depth만 추가
+    if (step.kind === 'message') return [{ ...step, depth: depth }];
+
+    //활성화 행인 경우, 텍스트 데이터 추가
     if (step.kind === 'activation') return [{
-      id: step.id, depth, target: step.target,
+      ...step,
+      depth: depth,
       text: `${step.action}: ${step.target.replace(/^participant:/, '')}`
     }];
-    const branches = step.branches.map(branch => ({ ...branch, rows: sequenceRows(branch.steps, depth + 1) }));
-    const participants = [...new Set(branches.flatMap(branch => branch.rows.flatMap(row =>
-      row.from && row.to ? [row.from, row.to] : row.target ? [row.target] : [])))];
-    return branches.flatMap((branch, index) => [{
-      id: `${step.id}:${index}`, depth, participants,
-      text: `${index ? (step.operator === 'critical' ? 'option' : 'else') : step.operator}: ${branch.label}`,
-    }, ...branch.rows]);
+
+    //블럭 행인 경우
+    if (step.kind === 'block') {
+      //블럭 내의 모든 steps에게 깊이를 1 더해 이 힘수 다시 호출
+      const branches = step.branches.map(branch => ({ ...branch, rows: sequenceRows(branch.steps, depth + 1) }));
+
+
+      //이 블럭의 모든 참여자 목록
+      const participants = [
+        ...new Set(
+          branches.flatMap(branch =>
+            branch.rows.flatMap(row =>
+              row.from && row.to ? [row.from, row.to] :
+                row.target === 'activation' ? [row.target] : []
+            )
+          )
+        )
+      ];
+
+
+      return branches.flatMap((branch, index) => [{
+        ...step,
+        depth: depth,
+        id: `${step.id}:${index}`,
+        participants: participants,
+        text: `${index ? (step.operator === 'critical' ? 'option' : 'else') : step.operator}: ${branch.label}`,
+      }, ...branch.rows]);
+    }
+
+    //시퀸스 행 해석 오류
+    else throw new Error('지원하지 않는 시퀸스 행 유형입니다.');
   });
 }
 

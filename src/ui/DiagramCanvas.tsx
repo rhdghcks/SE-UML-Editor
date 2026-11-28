@@ -182,7 +182,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     // Sequence arrows move vertically without creating bends. Straight class edges are selection-only.
     if (data.kind === 'edge') {
       setSelected(null);
-      if(!data.edge?.sequence && data.edge?.points.length === 2) {
+      if (!data.edge?.sequence && data.edge?.points.length === 2) {
         setSelectedEdge(data.id); setSelectedBend(null); return;
       }
     }
@@ -302,7 +302,73 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
       node.kind === 'class' ? Math.max(75, 60 + count * 18) : 70));
   }
 
+  function drawAllActivations() {
+    if (model.kind !== 'sequence') return null;
 
+    //activation 데이터
+    const activations: {
+      target: string;
+      start: number;
+      end: number;
+      xStack: number;
+    }[] = [];
+
+    //참여자가 activate한 행 번호를 추가
+    //deactivate 발생시 행 번호 pop, y 좌표를 계산해 그리기
+    const indexStacks = new Map<string, number[]>();
+    for (const participant of model.participants) {
+      indexStacks.set(participant.id, []);
+    }
+
+    rows.forEach((row, index) => {
+      if (row.kind === 'activation') {
+        const stack = indexStacks.get(row.target!);
+        if (!stack) return;
+
+        if (row.action === 'activate') {
+          stack.push(index);
+        }
+        else {
+          const startIndex = stack.pop()!;
+          if (startIndex === undefined) return;
+          activations.push({
+            target: row.target!,
+            start: startIndex,
+            end: index,
+            xStack: stack.length
+          })
+        }
+      }
+    })
+
+    return activations.slice().reverse().map((activation, index) => {
+      const box = displayLayout[activation.target];
+      if (!box) return null;
+
+      const x = box.x + box.width / 2 - 5 + activation.xStack * 8;
+
+      const y = activation.start >= 0 ? rowPositions[activation.start] : box.y + box.height / 2
+
+      const afterY = activation.end < rowPositions.length ? rowPositions[activation.end] : height - 35
+
+      const h = afterY - y;
+      return (
+        <rect
+          key={`${activation.target}-activate-${index}`}
+          x={x}
+          y={y}
+          width={10}
+          height={h}
+          fill="white"
+          stroke="#596579"
+          strokeWidth="1.5"
+        />
+      );
+    });
+  }
+
+
+  //엣지 끝의 마커 형식
   const MARKER_PATHS = {
     arrow: 'M 0 0 L 10 5 L 0 10 L 10 5 z',
     triangle: 'M 0 0 L 10 5 L 0 10 z',
@@ -347,7 +413,6 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     );
   }
 
-
   function getMarkerId(style: EdgeStyle) {
     switch (style.marker) {
       case 'none':
@@ -368,6 +433,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     }
   }
 
+  //엣지 그리기
   function drawEdge(edge: CanvasEdge) {
     //label : 꺾임점중 이름을 띄울 위치
     const middle = edge.points[Math.floor(edge.points.length / 2)];
@@ -466,22 +532,31 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
 
         <g ref={world} className="canvas-world" transform={`translate(${viewport.x + leftGutter * viewport.scale} ${viewport.y}) scale(${viewport.scale})`}>
 
-          {/* 모든 관계선 */}
-          {edges.map(edge => drawEdge(edge))}
-
-          {/* 시퀸스 다이어그램 steps 줄 */}
+          {/* 시퀸스 다이어그램 participant 줄 */}
           {model.kind === 'sequence' && model.participants.map(participant => {
             const box = displayLayout[participant.id];
             return box && <line key={participant.id} x1={box.x + box.width / 2} y1={box.y + box.height}
               x2={box.x + box.width / 2} y2={height - 35} stroke="#9da7b6" strokeDasharray="6 5" pointerEvents="none" />;
           })}
 
+          {/* Activation*/}
+          {drawAllActivations()}
+
+          {/* 모든 관계선 */}
+          {edges.map(edge => drawEdge(edge))}
+
+
           {/* 시퀸스 다이어그램의 라벨(좌측 텍스트) */}
           {model.kind === 'sequence' && rows.map((row, index) => {
             const label = sequenceLabelPosition(row, index, displayLayout, rowPositions[index]);
-            return label && <text key={row.id} className="sequence-annotation" data-sequence-row-id={row.id}
-              data-target-id={row.target} x={label.x} y={label.y} textAnchor={label.textAnchor}
-              fontSize="16" pointerEvents="none">{row.text}</text>;
+            return label && <text key={row.id} className="sequence-annotation"
+              data-sequence-row-id={row.id}
+              data-target-id={row.target}
+              x={label.x} y={label.y}
+              textAnchor={label.textAnchor}
+              fontSize="16" pointerEvents="none">
+              {row.text}
+            </text>;
           })}
 
           {/* 모든 노드 */}
