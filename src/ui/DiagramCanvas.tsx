@@ -302,6 +302,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
       node.kind === 'class' ? Math.max(75, 60 + count * 18) : 70));
   }
 
+  //시퀸스 다이어그램 Activation 그리기
   function drawAllActivations() {
     if (model.kind !== 'sequence') return null;
 
@@ -359,12 +360,70 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
           y={y}
           width={10}
           height={h}
-          fill="white"
+          fill="#DFDFDF"
           stroke="#596579"
           strokeWidth="1.5"
         />
       );
     });
+  }
+
+  //시퀸스 다이어그램 Block 그리기
+  function drawAllBlock() {
+    if (model.kind !== 'sequence') return;
+
+
+    return rows.map((row, index) => {
+      if (row.kind !== 'block') return;
+      if (!row.participants) return;
+
+      let minX = Infinity;
+      let maxX = -Infinity;
+
+      let minY = rowPositions[index];
+      let maxY = -Infinity;
+
+      //가로 좌표 최대치 구하기
+      row.participants.flatMap((par) => {
+        const box = displayLayout[par];
+        if (!box) return null;
+
+        const boxX = box.x + box.width / 2
+        if (boxX < minX) minX = boxX;
+        if (boxX > maxX) maxX = boxX;
+      })
+
+      //세로 좌표 최대치 구하기 및 최대 깊이 구하기
+      let maxI = index;
+      let maxDepth = row.depth;
+      for (let i = index + 1; i < rows.length; i++) {
+        if (rows[i].depth <= row.depth) break;
+
+        maxY = rowPositions[i];
+        maxI = i;
+        if (rows[i].depth > maxDepth) maxDepth = rows[i].depth;
+      }
+      maxY += 25;
+
+      //자신 하단이 블럭인 경우 이어붙이기
+      if (maxI + 1 < rows.length && rows[maxI + 1].kind === 'block' && rows[maxI + 1].depth == row.depth) {
+        maxY = rowPositions[maxI + 1];
+      }
+
+      const depthDiff = (maxDepth - row.depth) * 5;
+
+      return <rect
+        key={`block-${index}-${row.text}`}
+        x={minX - depthDiff}
+        y={minY}
+        width={maxX - minX + depthDiff * 2}
+        height={(maxY) - minY}
+        fill="none"
+        stroke="#000000"
+        strokeWidth="1.5"
+      />
+    })
+
   }
 
 
@@ -531,6 +590,9 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
 
           {/* Activation*/}
           {drawAllActivations()}
+
+          {/* 영역 박스 */}
+          {drawAllBlock()}
 
           {/* 모든 관계선 */}
           {edges.map(edge => drawEdge(edge))}

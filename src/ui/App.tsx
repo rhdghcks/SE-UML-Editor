@@ -20,37 +20,49 @@ import { canvasEdges } from '../core/diagram-geometry';
 import { LayoutInteraction } from '../core/layout-interaction';
 
 const CLASS_EXAMPLE = `classDiagram
-  class User {
-    +name: string
-    +login()
-  }
-  User <|-- Session1
-  User --|> Session2
-  User *-- Session3
-  User o-- Session4
+class User {
+  +name: string
+  +login()
+}
+User <|-- Session1
+User --|> Session2
+User *-- Session3
+User o-- Session4
 
-  User2 --> Session5
-  User2 -- Session6
-  User2 ..> Session7
-  User2 ..|> Session8
+User2 --> Session5
+User2 -- Session6
+User2 ..> Session7
+User2 ..|> Session8
   
-  Session2 --> Session2`;
+Session2 --> Session2`;
 
 const SEQUENCE_EXAMPLE = `sequenceDiagram
 participant User
 participant Server
+participant test
 
 User->>Server: login()
 activate Server
 Server-->>User: token
-deactivate Server
 
 alt valid token
   User --> Server: getProfile()
+  alt block2
+    Server --> test : a
+    Server --> test : b
+  else block2 else
+    Server --> Server : c
+  end
+
+  alt block2
+    User --> User : d
+  end
 else expired
   Server -> User: unauthorized
 end
+
 User -> User : ee
+deactivate Server
 Server --> Server : ff`;
 
 const snap: AlignmentSnap = new AlignmentSnap(() => store.getSnapshot());
