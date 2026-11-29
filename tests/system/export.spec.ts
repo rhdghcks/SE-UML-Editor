@@ -89,7 +89,7 @@ test('[ST-02] JPG 내보내기는 흰 배경의 JPEG 파일을 만든다', {
   for (const pixel of image.pixels) for (const channel of pixel) expect(channel).toBeGreaterThanOrEqual(250);
 });
 
-test('[ST-02] 흑백 PNG는 색칠한 노드를 같은 휘도의 회색으로 내보낸다', {
+test('[ST-22] 흑백 PNG는 색칠한 노드를 같은 휘도의 회색으로 내보낸다', {
   tag: ['@SPEC-6.1'],
 }, async ({ page }) => {
   const canvas = await prepareInvoice(page);
@@ -105,7 +105,7 @@ test('[ST-02] 흑백 PNG는 색칠한 노드를 같은 휘도의 회색으로 �
   expect(image.pixels[0]).toEqual([241, 241, 241]);
 });
 
-test('[ST-02] 흑백 JPG는 모든 픽셀의 RGB 채널이 같다', {
+test('[ST-22] 흑백 JPG는 모든 픽셀의 RGB 채널이 같다', {
   tag: ['@SPEC-6.1'],
 }, async ({ page }) => {
   const canvas = await prepareInvoice(page);

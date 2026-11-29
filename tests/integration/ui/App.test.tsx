@@ -163,7 +163,7 @@ describe('이미지 내보내기 UI [SPEC-6.1]', () => {
     expect(screen.getByRole('dialog', { name: '이미지 내보내기' })).toBeInTheDocument();
   });
 
-  it.each(['PNG', 'JPG'])('색상 기본값은 컬러이고, 흑백을 고르면 %s 결과를 흑백으로 바꿔 받는다', async (label) => {
+  it.each(['PNG', 'JPG'])('[IT-16] 색상 기본값은 컬러이고, 흑백을 고르면 %s 결과를 흑백으로 바꿔 받는다', async (label) => {
     const exported = new Blob(['color']);
     const gray = new Blob(['gray']);
     const exporter = { export: vi.fn(async () => exported) };
@@ -186,7 +186,7 @@ describe('이미지 내보내기 UI [SPEC-6.1]', () => {
     expect(download).toHaveBeenLastCalledWith(gray, label === 'PNG' ? 'diagram.png' : 'diagram.jpg');
   });
 
-  it('흑백 변환에 실패하면 오류를 표시하고 다운로드하지 않는다', async () => {
+  it('[IT-16] 흑백 변환에 실패하면 오류를 표시하고 다운로드하지 않는다', async () => {
     const exporter = { export: vi.fn(async () => new Blob(['color'])) };
     const toGrayscale = vi.fn(async () => { throw new Error('흑백 실패'); });
     const { user, download } = await setupExport(exporter, toGrayscale);

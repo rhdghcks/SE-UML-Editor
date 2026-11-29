@@ -64,6 +64,9 @@
 | ST-20 | 시스템 | FR-8, FR-13, FR-3 | 5.1, 5.2, 3.2 | P1 | 사용자 흐름, 왕복 | 스냅을 끈 클래스 A, B | 간선 꺾기 → A 색상 `#dff2e5` → A 크기 조절 → B 이동 → Ctrl+S → 시퀀스 예제 → 저장 파일 열기 | 다시 연 화면의 노드 좌표·크기·색상과 간선 경로가 저장 전과 같고 '저장 안 됨'이 없다. | [file.spec.ts](../tests/system/file.spec.ts) |
 | IT-15 | 통합 | FR-8 | 5.1 | P1 | 상태 전이, 경계값 | 가짜 저장 창 / 저장 창 없는 브라우저 | ① 세 번 저장 ② 두 번째 저장에서 저장 창 닫기 → 다시 저장 ③ 첫 쓰기 실패 → 다시 저장 ④ 저장 창 없이 두 번 저장 | ① 저장마다 저장 창이 뜨고 `diagram.mmd`, `diagram(1).mmd`, `diagram(2).mmd`를 제안하며 각각 새 파일에 쓴다 ②③ 실패한 저장은 번호를 올리지 않아 같은 이름을 다시 제안한다 ④ 같은 이름 순서로 다운로드한다. | [local-file-manager.test.ts](../tests/integration/adapters/local-file-manager.test.ts) |
 | ST-21 | 시스템 | FR-8 | 5.1 | P1 | 사용자 흐름 | 저장 창이 없는 브라우저(다운로드) | 코드 입력 → Ctrl+S → 클래스 추가 → Ctrl+S | `diagram.mmd`와 `diagram(1).mmd` 두 파일이 받아지고 각각 그 시점의 코드와 배치 주석을 담는다. | [file.spec.ts](../tests/system/file.spec.ts) |
+| UT-09 | 단위 | FR-4 | 6.1 | P2 | 블랙박스, 경계값 | RGBA 픽셀 배열 | 빨강·초록·파랑·`#fff0ce`·흰색·검정 픽셀과 알파 0·128 픽셀을 흑백으로 변환 | 각 픽셀의 R·G·B가 BT.601 휘도(76·150·29·241·255·0)로 같아지고 알파는 그대로다. 길이가 4의 배수가 아닌 배열과 PNG·JPEG가 아닌 Blob은 거부한다. | [grayscale-image.test.ts](../tests/unit/adapters/grayscale-image.test.ts) |
+| IT-16 | 통합 | FR-4 | 6.1 | P1 | 동등 분할, 오류 추정 | 내보내기와 흑백 변환을 대체한 App | ① 색상을 고르지 않고 이미지 저장 ② PNG·JPG 각각 흑백을 골라 이미지 저장 ③ 흑백 변환이 실패하도록 하고 이미지 저장 | ① 기본값이 컬러이고 흑백 변환을 거치지 않는다 ② 내보낸 이미지를 흑백으로 바꾼 결과를 `diagram.png`·`diagram.jpg`로 받는다 ③ "이미지를 내보내지 못했습니다" 오류가 뜨고 다운로드하지 않으며 대화상자가 열려 있다. | [App.test.tsx](../tests/integration/ui/App.test.tsx) |
+| ST-22 | 시스템 | FR-4 | 6.1 | P1 | 사용자 흐름 | Invoice에 `#fff0ce`를 칠하고 드래그한 상태 | 내보내기 → PNG·흑백 → 이미지 저장, 내보내기 → JPG·흑백 → 이미지 저장 | PNG는 서명·크기가 맞고 Invoice 안쪽 픽셀이 `[241,241,241]`이다. JPG는 서명·크기가 맞고 배경과 Invoice 픽셀의 R·G·B 차이가 2 이하, Invoice 휘도가 236~246이다. | [export.spec.ts](../tests/system/export.spec.ts) |
 
 ## 3. 이전 ID 대응표
 

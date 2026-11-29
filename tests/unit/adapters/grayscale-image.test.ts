@@ -10,13 +10,13 @@ describe('흑백 변환: 픽셀 계산과 입력 검증 [SPEC-6.1]', () => {
       [[0xff, 0xf0, 0xce, 255], 241],
       [[255, 255, 255, 255], 255],
       [[0, 0, 0, 255], 0],
-    ])('RGB %j는 휘도 %i의 회색이 된다', (rgba, luma) => {
+    ])('[UT-09] RGB %j는 휘도 %i의 회색이 된다', (rgba, luma) => {
       const pixels = new Uint8ClampedArray(rgba);
       toGrayscale(pixels);
       expect([...pixels]).toEqual([luma, luma, luma, 255]);
     });
 
-    it('알파는 바꾸지 않고 모든 픽셀을 변환한다', () => {
+    it('[UT-09] 알파는 바꾸지 않고 모든 픽셀을 변환한다', () => {
       const pixels = new Uint8ClampedArray([255, 0, 0, 0, 0, 0, 255, 128]);
       toGrayscale(pixels);
       expect([...pixels]).toEqual([76, 76, 76, 0, 29, 29, 29, 128]);
