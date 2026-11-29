@@ -43,3 +43,17 @@ it('keeps manual size and color when stale metadata returns and drops removed no
   expect(readLayoutMetadata(edited.source).layout).toEqual(edited.layout);
   expect(edited.layout).not.toHaveProperty('class:B');
 });
+
+it('keeps A at (300,200) when B is added and removes B and its relation together [SPEC-3.1]', () => {
+  const store = new DiagramStore(new BasicMermaidParser(), new GridLayout(), 'classDiagram\nclass A');
+  store.moveNode('class:A', 300, 200);
+  store.updateSource('classDiagram\nA --> B');
+  const withB = store.getSnapshot();
+  expect(withB.error).toBeNull();
+  expect(withB.layout['class:B'].placement).toBe('auto');
+  expect(withB.layout['class:A']).toMatchObject({ x: 300, y: 200, placement: 'manual' });
+  expect(withB.model).toMatchObject({ relations: [{ from: 'class:A', to: 'class:B' }] });
+  store.updateSource('classDiagram\nclass A');
+  expect(store.getSnapshot().model).toMatchObject({ nodes: [{ id: 'class:A' }], relations: [] });
+  expect(store.getSnapshot().layout).toEqual({ 'class:A': withB.layout['class:A'] });
+});

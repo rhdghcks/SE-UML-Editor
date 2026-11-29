@@ -58,3 +58,32 @@ test('[TC-FILE-5.2-02] 저장하지 않은 변경이 있으면 예제를 열기 
   expect((await asked).message()).toContain('저장하지 않은 변경');
   await expect(source).toHaveValue('classDiagram\n  class Invoice');
 });
+
+test('[TC-CODE-1.4-01] 가져오기 오류와 새 문서 확인 취소는 현재 작업을 보존한다', {
+  tag: ['@SPEC-1.4', '@SPEC-1.2', '@SPEC-5.2'],
+}, async ({ page }) => {
+  const editor = page.getByRole('textbox', { name: 'Mermaid 코드', exact: true });
+  const original = await editor.inputValue();
+  await page.getByRole('button', { name: '가져오기', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const draft = dialog.getByRole('textbox');
+  await draft.pressSequentially('X');
+  await draft.press('Control+z');
+  await expect(draft).toHaveValue('');
+  await draft.fill('flowchart LR\nA --> B');
+  await dialog.getByRole('button', { name: '코드 가져오기' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(editor).toHaveValue(original);
+  await draft.fill('classDiagram\nclass Imported');
+  await dialog.getByRole('button', { name: '코드 가져오기' }).click();
+  await expect(page.locator('[data-node-id="class:Imported"]')).toBeVisible();
+  const dirty = 'classDiagram\nclass Keep';
+  await editor.fill(dirty);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: '새로 만들기' }).click();
+  await expect(editor).toHaveValue(dirty);
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: '새로 만들기' }).click();
+  await expect(editor).toHaveValue('sequenceDiagram');
+  await expect(page.locator('g.canvas-node')).toHaveCount(0);
+});

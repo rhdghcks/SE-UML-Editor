@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canvasEdges, sequenceLabelPosition, sequenceRouteKeys, sequenceRowPositions, sequenceRows } from '../../../src/core/diagram-geometry';
+import { canvasEdges, sequenceFrames, sequenceLabelPosition, sequenceRouteKeys, sequenceRowPositions, sequenceRows } from '../../../src/core/diagram-geometry';
 import type { DiagramDocument, LayoutMap, SequenceStep } from '../../../src/core/types';
 
 const box = { x: 60, y: 70, width: 190, height: 70, color: '#ffffff' };
@@ -42,6 +42,27 @@ describe('시퀀스 설명의 참여자 기준 위치 [SPEC-1.3][SPEC-2.1]', () 
     expect(rows[4].text).toBe('option: retry');
     expect(sequenceLabelPosition(rows[4], 4, positions)?.x).toBe(79);
     expect(sequenceRouteKeys(steps)).toEqual(['["participant:User","->>","participant:Server",0]']);
+  });
+
+  it('활성화만 있는 분기를 포함하고 중첩 프레임과 다음 블록을 분리한다', () => {
+    const steps: SequenceStep[] = [
+      { id: 'outer', kind: 'block', operator: 'alt', branches: [
+        { label: 'yes', steps: [{ id: 'inner', kind: 'block', operator: 'loop', branches: [
+          { label: 'again', steps: [{ id: 'on', kind: 'activation', target: 'participant:Server', action: 'activate' }] },
+        ] }] },
+        { label: 'no', steps: [] },
+      ] },
+      { id: 'other', kind: 'block', operator: 'opt', branches: [{ label: 'empty', steps: [] }] },
+    ];
+    const rows = sequenceRows(steps);
+    expect(rows[0].participants).toEqual(['participant:Server']);
+    const [outer, inner, other] = sequenceFrames(rows, [200, 265, 330, 395, 460], layout);
+    expect(outer.dividers).toEqual([383]);
+    expect(inner.dividers).toEqual([]);
+    expect(inner.x).toBeGreaterThan(outer.x);
+    expect(inner.y + inner.height).toBeLessThan(outer.y + outer.height);
+    expect(other.y).toBeGreaterThan(outer.y + outer.height);
+    expect(sequenceFrames(rows, [200, 265, 330, 395, 460], {})).toEqual([]);
   });
 
   it('참조가 없는 블록은 현재 다이어그램을 따르고 누락된 대상이나 메시지는 설명을 만들지 않는다', () => {

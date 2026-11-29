@@ -54,7 +54,7 @@ function setup(source = classSource(), options: Options = {}) {
       }}
       onError={message => { if (message) errors.push(message); }}
       onInteractionStart={() => { releases.begun++; return () => { releases.released++; }; }}
-      snapNode={options.snap ?? (point => point)}
+      snapNode={(point, id) => ({ position: options.snap?.(point, id) ?? point })}
       onChangeNodeColor={store.setNodeColor}/>;
   }
   const view = render(<Harness />);
@@ -121,8 +121,8 @@ describe('DiagramCanvas ↔ DiagramStore 포인터 편집 [SPEC-2.1]', () => {
     fireEvent.pointerUp(svg, at(100, 100));
     fireEvent.click(screen.getByRole('button', { name: '텍스트에 맞추기' }));
 
-    // 가장 긴 줄 39자 × 10 + 여백 24 = 414, 높이 60 + 멤버 2개 × 18 = 96
-    expect(store.getSnapshot().layout['class:A']).toMatchObject({ width: 414, height: 96 });
+    // 가장 긴 줄 39자 × 10 + 여백 24 = 414, 높이 52 + 멤버 2개 × 42 + 8 = 144
+    expect(store.getSnapshot().layout['class:A']).toMatchObject({ width: 414, height: 144 });
   });
 });
 

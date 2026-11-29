@@ -79,6 +79,9 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
   const [nodeName, setNodeName] = useState('');
   const [standard, setStandard] = useState(false);
   const [fileError, setFileError] = useState('');
+  const [importDraft, setImportDraft] = useState<string | null>(null);
+  const [importError, setImportError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
   const [savedSource, setSavedSource] = useState(() => store.getSnapshot().source);
   const dirty = snapshot.source !== savedSource;
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -107,10 +110,12 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
     files.reset?.();
     setSavedSource(store.getSnapshot().source);
   };
-  const openExample = (source: string) => {
-    if (!confirmDiscard()) return;
+  const openDocument = (source: string) => {
+    if (!confirmDiscard()) return false;
     store.openSource(source);
     opened();
+    setFileError('');
+    return true;
   };
 
   const request = useRef(0);
@@ -190,6 +195,7 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest('.import-dialog')) return;
       const key = event.key.toLowerCase();
       if (key === 's') {
         event.preventDefault();
@@ -269,14 +275,37 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
         <p>공통 모델과 편집 흐름을 확인하는 개발용 화면</p>
       </div>
       <div className="actions">
-        <button onClick={() => openExample(CLASS_EXAMPLE)}>클래스 예제</button>
-        <button onClick={() => openExample(SEQUENCE_EXAMPLE)}>시퀀스 예제</button>
+        <button onClick={() => openDocument(CLASS_EXAMPLE)}>클래스 예제</button>
+        <button onClick={() => openDocument(SEQUENCE_EXAMPLE)}>시퀀스 예제</button>
         <button disabled={!store.canUndo()} onClick={store.undo} title="Ctrl+Z">Undo</button>
         <button disabled={!store.canRedo()} onClick={store.redo} title="Ctrl+Shift+Z">Redo</button>
       </div>
     </header>
     <div className="toolbar">
-      <label className="file-input">.mmd 열기<input type="file" accept=".mmd,.txt,text/plain"
+      <button onClick={() => openDocument('sequenceDiagram')}>새로 만들기</button>
+      <button onClick={() => { setImportDraft(''); setImportError(''); }}>가져오기</button>
+      {importDraft !== null && <div className="modal-backdrop" onKeyDown={event => {
+        if (event.key === 'Escape') setImportDraft(null);
+      }}>
+        <form className="modal import-dialog" role="dialog" aria-modal="true" aria-label="Mermaid 가져오기"
+          onSubmit={event => {
+            event.preventDefault();
+            try {
+              if (openDocument(importDraft)) setImportDraft(null);
+            } catch (error) { setImportError(message(error)); }
+          }}>
+          <h2>Mermaid 가져오기</h2>
+          <textarea aria-label="가져올 Mermaid 코드" autoFocus value={importDraft}
+            onChange={event => { setImportDraft(event.target.value); setImportError(''); }} />
+          {importError && <p role="alert">{importError}</p>}
+          <div className="modal-actions">
+            <button type="button" onClick={() => setImportDraft(null)}>취소</button>
+            <button type="button" onClick={() => { setImportDraft(null); fileInput.current?.click(); }}>파일 선택</button>
+            <button disabled={!importDraft.trim()}>코드 가져오기</button>
+          </div>
+        </form>
+      </div>}
+      <label className="file-input">.mmd 열기<input ref={fileInput} type="file" accept=".mmd,.txt,text/plain"
         onChange={(event) => { void openFile(event.target.files?.[0]); event.target.value = ''; }} /></label>
       <button disabled={Boolean(snapshot.error)} onClick={() => void saveFile()} title="Ctrl+S">파일 저장</button>
       <button disabled={!canExport} onClick={() => setExportOpen(true)}>내보내기</button>
@@ -366,7 +395,7 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
           onMove={store.moveNode} onResize={store.resizeNode}
           onRouteChange={updateRoute} onError={setFileError}
           onInteractionStart={() => interaction.begin()}
-          snapNode={(point, id) => snap.snap(point, id, store.getSnapshot().layout)}
+          snapNode={(point, id) => snap.snapWithGuides(point, id, store.getSnapshot().layout)}
           onChangeNodeColor={store.setNodeColor} />}
       </section>
     </div>

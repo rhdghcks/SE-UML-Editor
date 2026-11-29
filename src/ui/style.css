@@ -48,3 +48,5 @@ footer { padding-top: 14px; color: #657187; font-size: 12px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .modal-actions .primary { background: #3367d6; border-color: #3367d6; color: #fff; }
 .modal-actions .primary:hover:not(:disabled) { background: #2856b8; }
+.toolbar form.modal { display: block; }
+.modal textarea { width: 100%; min-height: 10em; margin-bottom: 12px; }

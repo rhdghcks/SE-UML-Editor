@@ -41,6 +41,10 @@ test('[TC-CANVAS-2.1-04] 참여자 순서를 바꿔도 모든 설명이 같은 �
   await editor.fill(source);
   await expect(page.locator('.feedback.error')).toHaveCount(0);
   await page.getByRole('checkbox', { name: '노드·간선 스냅' }).uncheck();
+  const bar = page.locator('.canvas-world > rect[stroke="#596579"]');
+  await expect(bar).toHaveAttribute('x', '440');
+  await expect(bar).toHaveAttribute('y', '265');
+  await expect(bar).toHaveAttribute('height', '130');
   const activate = page.getByText('activate: Server', { exact: true });
   const deactivate = page.getByText('deactivate: Server', { exact: true });
   const labels = ['activate: Server', 'deactivate: Server', 'alt: valid token', 'else: expired']
