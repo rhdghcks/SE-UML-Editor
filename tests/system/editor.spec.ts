@@ -6,16 +6,27 @@ test('[TC-CODE-1.1-01] 편집, GUI 색상, Undo, 공식 SVG 미리보기', {
   await page.goto('/');
   await page.getByRole('button', { name: '클래스 예제' }).click();
   const source = page.getByRole('textbox', { name: 'Mermaid 코드' });
+  await expect(source).toHaveCSS('resize', 'vertical');
+  await expect(source).toHaveCSS('padding-top', '15px');
   await source.fill('classDiagram\n  class Invoice');
   const node = page.locator('g.canvas-node').filter({ hasText: 'Invoice' });
   await expect(node).toHaveCount(1);
   await node.click();
-  await page.getByTitle('#e8eefb').click();
+  const swatch = page.getByTitle('#e8eefb');
+  const canvasSvg = page.locator('svg[aria-label="다이어그램 편집 캔버스"]');
+  const palette = page.locator('.selection-bar');
+  const canvasBounds = await canvasSvg.boundingBox();
+  const paletteBounds = await palette.boundingBox();
+  expect(canvasBounds).not.toBeNull();
+  expect(paletteBounds).not.toBeNull();
+  expect(paletteBounds?.y).toBeGreaterThanOrEqual((canvasBounds?.y ?? 0) + (canvasBounds?.height ?? 0));
+  await swatch.click();
   await expect(source).toHaveValue(/@se-uml-layout/);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(source).toHaveValue('classDiagram\n  class Invoice');
   await page.getByRole('button', { name: 'Mermaid 미리보기' }).click();
   await expect(page.getByRole('img', { name: 'Mermaid 자동 배치 결과' })).toBeVisible();
+  await expect(palette).toHaveCount(0);
   page.once('dialog', dialog => void dialog.accept());
   await page.getByRole('button', { name: '시퀀스 예제' }).click();
   await expect(page.getByRole('img', { name: 'Mermaid 자동 배치 결과' })).toBeVisible();
@@ -37,6 +48,7 @@ test('[TC-CODE-1.3-01] Mermaid adapter updates the team canvas and reports unsup
 
   await editor.fill('sequenceDiagram\n%% 사용자 주석\nbreak 중단\nA->>B: 요청\nend');
   await expect(page.locator('.feedback.error')).toContainText('3행');
+  await expect(page.locator('.line-numbers .error-line')).toHaveText('3');
   await expect(page.getByText('응답', { exact: true })).toBeVisible();
 });
 

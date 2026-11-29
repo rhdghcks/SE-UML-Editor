@@ -503,16 +503,6 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
           })}>경로 초기화</button>
       </div>
 
-      <div className="selection-bar">
-        {selected && currentNode ? <>
-          <span>선택: {selected}</span>
-          <span>색상</span>
-          {COLORS.map((color) => <button key={color} className="swatch"
-            title={color} style={{ backgroundColor: color }} disabled={disabled}
-            onClick={() => onChangeNodeColor(selected, color)} />)}
-        </> : <span>노드를 선택하면 색상을 바꿀 수 있습니다.</span>}
-      </div>
-
       <svg ref={svg} className={panning ? 'diagram-svg is-panning' : 'diagram-svg'} tabIndex={0} aria-label="다이어그램 편집 캔버스"
         viewBox={`0 0 ${width} ${height}`} onPointerDown={beginPan} onPointerMove={move} onPointerUp={finish}
         onPointerCancel={event => { if (gesture.current?.pointerId === event.pointerId || pan.current?.pointerId === event.pointerId) cancel(); }}
@@ -587,6 +577,15 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
           })}
         </g>
       </svg>
+      <div className="selection-bar">
+        {selected && currentNode ? <>
+          <span>선택: {selected}</span>
+          <span>색상</span>
+          {COLORS.map((color) => <button key={color} className="swatch"
+            title={color} style={{ backgroundColor: color }} disabled={disabled}
+            onClick={() => onChangeNodeColor(selected, color)} />)}
+        </> : <span>노드를 선택하면 색상을 바꿀 수 있습니다.</span>}
+      </div>
     </div>
   );
 }
