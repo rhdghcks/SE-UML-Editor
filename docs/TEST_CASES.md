@@ -47,7 +47,7 @@
 | ST-14 | 시스템 | FR-8 | 5.3, 3.2 | P1 | 사용자 흐름 | 클래스 예제를 연 상태 | 코드 입력 → 색상 적용 → 코드 영역에서 Ctrl+Z 두 번 → Ctrl+Shift+Z 두 번 | Ctrl+Z가 GUI 편집과 코드 편집을 차례로 되돌리고, Ctrl+Shift+Z 두 번 뒤 색상 적용 상태로 돌아온다. | [file.spec.ts](../tests/system/file.spec.ts) |
 | ST-15 | 시스템 | FR-2 | 2.1, 5.3 | P1 | 오류 추측 | 스냅을 끈 상태 | 드래그 중 Escape → 드래그 후 마지막 좌표로 pointerup → Undo → 드래그 중 pointercancel | Escape와 pointercancel은 코드를 바꾸지 않는다. pointerup은 마지막 좌표(130, 140)로 확정되고 Undo로 원래 코드가 된다. | [m3-editing.spec.ts](../tests/system/m3-editing.spec.ts) |
 | ST-16 | 시스템 | FR-2, FR-12 | 2.1, 3.1, 5.3 | P1 | 오류 추측 | 자동 배치 모듈 응답을 지연시킨 상태 | `class Invoice` 입력 → 드래그 도중 자동 배치 완료 → 놓기 → Undo | 드래그가 취소되지 않고 놓은 위치로 확정되며, 자동 배치 결과가 Undo 단계를 추가하지 않는다. | [m3-layout-race.spec.ts](../tests/system/m3-layout-race.spec.ts) |
-| ST-17 | 시스템 | FR-9, FR-10 | 2.3, 2.2, 5.3 | P1 | 사용자 흐름 | 클래스 A, B를 배치한 상태 | 간선 중간 드래그 → 꺾임점 드래그 → 꺾임점 삭제 → 꺾임점 추가 → 경로 초기화 → Undo | 코드에 `@se-uml-route`가 생기고 꺾임점이 2개다. 노드 A는 움직이지 않는다. 삭제·추가·초기화가 꺾임점 수(1·2·0)에 반영되고 Undo 후 2개로 돌아온다. | [m3-editing.spec.ts](../tests/system/m3-editing.spec.ts) |
+| ST-17 | 시스템 | FR-9, FR-10 | 2.3, 2.2, 5.3 | P1 | 사용자 흐름 | 클래스 A, B를 배치한 상태 | 라벨 더블클릭·직선 드래그 시 미생성 확인 → 선 직접 더블클릭 두 번 → 간선·꺾임점 드래그 → 삭제 → 선 더블클릭으로 추가 → 경로 초기화 → Undo | 코드에 `@se-uml-route`가 생기고 꺾임점이 2개다. 노드 A는 움직이지 않는다. 삭제·추가·초기화가 꺾임점 수(1·2·0)에 반영되고 Undo 후 2개로 돌아온다. | [m3-editing.spec.ts](../tests/system/m3-editing.spec.ts) |
 | ST-18 | 시스템 | FR-10, FR-3 | 2.3, 3.1 | P2 | 사용자 흐름 | 편집기를 연 상태 | `critical`/`option` 시퀀스 입력 → 메시지 간선 꺾기 → 코드에서 블록 라벨 수정 | 라벨을 수정한 뒤에도 간선 경로가 같고 `option: retry` 라벨이 보인다. | [m3-editing.spec.ts](../tests/system/m3-editing.spec.ts) |
 | ST-19 | 시스템 | FR-11 | 2.4, 5.3, 5.2 | P1 | 사용자 흐름, 왕복 | 멤버가 많은 클래스 A를 연 상태 | 모서리 핸들로 크기 조절 → Undo → 텍스트에 맞추기 → 저장 → 다른 예제 → 저장 파일 열기 | 크기가 255×175로 바뀌고 Undo로 원래 너비가 된다. 텍스트에 맞추기 후 높이 150이고, 다시 연 파일에서 같은 크기가 복원된다. | [m3-editing.spec.ts](../tests/system/m3-editing.spec.ts) |
 | AT-02 | 인수 | FR-3 (AC-3-2) | 3.1, 2.1, 3.2 | P1 | 합격 기준 | `classDiagram\nclass Invoice` 입력 | Invoice 드래그 → 코드를 Invoice, Order 두 클래스로 변경 | Invoice가 드래그한 위치에 있고 Order가 캔버스에 보인다. | [manual-layout.feature](../tests/acceptance/features/manual-layout.feature) |
@@ -61,12 +61,20 @@
 | IT-14 | 통합 | FR-4 | 6.1 | P2 | 경계값 | 내보내기를 대체한 App | 코드를 객체 0개 → 1개로 바꿈 → 내보내기 → 이미지 저장 | 0개에서 비활성, 1개가 되면 활성이고 그 1개가 든 문서를 PNG로 내보낸다. | [App.test.tsx](../tests/integration/ui/App.test.tsx) |
 | UT-07 | 단위 | FR-4, FR-10, FR-11 | 6.1, 2.3, 2.4 | P1 | 블랙박스 | `Order --> Customer` | Order 크기를 260×140으로 바꾸고 간선에 꺾임점 2개 추가 → SVG 생성 | SVG의 Order 사각형이 260×140이고 간선 선이 꺾임점 (420,400), (610,400)을 지난다. | [canvas-svg-renderer.test.ts](../tests/unit/adapters/canvas-svg-renderer.test.ts) |
 | UT-08 | 단위 | FR-4 | 6.1, 1.3 | P2 | 오류 추정(특수문자) | 별칭 `고객 😀`, 메시지 `x < y & "z"` | SVG 생성 | 한글·이모지는 그대로, `<`·`&`·`"`는 이스케이프되어 텍스트에 날것의 `&`·`<`가 없다. | [canvas-svg-renderer.test.ts](../tests/unit/adapters/canvas-svg-renderer.test.ts) |
-| ST-20 | 시스템 | FR-8, FR-13, FR-3 | 5.1, 5.2, 3.2 | P1 | 사용자 흐름, 왕복 | 스냅을 끈 클래스 A, B | 간선 꺾기 → A 색상 `#dff2e5` → A 크기 조절 → B 이동 → Ctrl+S → 시퀀스 예제 → 저장 파일 열기 | 다시 연 화면의 노드 좌표·크기·색상과 간선 경로가 저장 전과 같고 '저장 안 됨'이 없다. | [file.spec.ts](../tests/system/file.spec.ts) |
+| ST-20 | 시스템 | FR-8, FR-13, FR-3 | 5.1, 5.2, 3.2 | P1 | 사용자 흐름, 왕복 | 스냅을 끈 클래스 A, B | 선 더블클릭으로 꺾임점 2개 → 간선 꺾기 → A 색상 `#dff2e5` → A 크기 조절 → B 이동 → Ctrl+S → 시퀀스 예제 → 저장 파일 열기 | 다시 연 화면의 노드 좌표·크기·색상과 간선 경로가 저장 전과 같고 '저장 안 됨'이 없다. | [file.spec.ts](../tests/system/file.spec.ts) |
 | IT-15 | 통합 | FR-8 | 5.1 | P1 | 상태 전이, 경계값 | 가짜 저장 창 / 저장 창 없는 브라우저 | ① 세 번 저장 ② 두 번째 저장에서 저장 창 닫기 → 다시 저장 ③ 첫 쓰기 실패 → 다시 저장 ④ 저장 창 없이 두 번 저장 | ① 저장마다 저장 창이 뜨고 `diagram.mmd`, `diagram(1).mmd`, `diagram(2).mmd`를 제안하며 각각 새 파일에 쓴다 ②③ 실패한 저장은 번호를 올리지 않아 같은 이름을 다시 제안한다 ④ 같은 이름 순서로 다운로드한다. | [local-file-manager.test.ts](../tests/integration/adapters/local-file-manager.test.ts) |
 | ST-21 | 시스템 | FR-8 | 5.1 | P1 | 사용자 흐름 | 저장 창이 없는 브라우저(다운로드) | 코드 입력 → Ctrl+S → 클래스 추가 → Ctrl+S | `diagram.mmd`와 `diagram(1).mmd` 두 파일이 받아지고 각각 그 시점의 코드와 배치 주석을 담는다. | [file.spec.ts](../tests/system/file.spec.ts) |
 | UT-09 | 단위 | FR-4 | 6.1 | P2 | 블랙박스, 경계값 | RGBA 픽셀 배열 | 빨강·초록·파랑·`#fff0ce`·흰색·검정 픽셀과 알파 0·128 픽셀을 흑백으로 변환 | 각 픽셀의 R·G·B가 BT.601 휘도(76·150·29·241·255·0)로 같아지고 알파는 그대로다. 길이가 4의 배수가 아닌 배열과 PNG·JPEG가 아닌 Blob은 거부한다. | [grayscale-image.test.ts](../tests/unit/adapters/grayscale-image.test.ts) |
 | IT-16 | 통합 | FR-4 | 6.1 | P1 | 동등 분할, 오류 추정 | 내보내기와 흑백 변환을 대체한 App | ① 색상을 고르지 않고 이미지 저장 ② PNG·JPG 각각 흑백을 골라 이미지 저장 ③ 흑백 변환이 실패하도록 하고 이미지 저장 | ① 기본값이 컬러이고 흑백 변환을 거치지 않는다 ② 내보낸 이미지를 흑백으로 바꾼 결과를 `diagram.png`·`diagram.jpg`로 받는다 ③ "이미지를 내보내지 못했습니다" 오류가 뜨고 다운로드하지 않으며 대화상자가 열려 있다. | [App.test.tsx](../tests/integration/ui/App.test.tsx) |
 | ST-22 | 시스템 | FR-4 | 6.1 | P1 | 사용자 흐름 | Invoice에 `#fff0ce`를 칠하고 드래그한 상태 | 내보내기 → PNG·흑백 → 이미지 저장, 내보내기 → JPG·흑백 → 이미지 저장 | PNG는 서명·크기가 맞고 Invoice 안쪽 픽셀이 `[241,241,241]`이다. JPG는 서명·크기가 맞고 배경과 Invoice 픽셀의 R·G·B 차이가 2 이하, Invoice 휘도가 236~246이다. | [export.spec.ts](../tests/system/export.spec.ts) |
+| ST-23 | 시스템 | 추가 요청 | 2.5 | P2 | 사용자 흐름 | A, B 배치 주석이 있는 코드 입력 | 커서 아래 위치에서 휠 확대 → 빈 공간 드래그 | 커서 아래 문서 위치와 페이지 스크롤이 유지된다. 화면은 드래그한 45×30 CSS 픽셀만큼 이동하며 원문과 노드 x=60은 그대로다. | [m3-viewport.spec.ts](../tests/system/m3-viewport.spec.ts) |
+| ST-24 | 시스템 | FR-2, FR-10, FR-8, 추가 요청 | 2.5, 2.1, 2.3, 5.3 | P1 | 상태 전이 | A(60,70), B 배치 후 스냅 해제 | 확대·화면 이동 → A를 문서 좌표로 (42,24) 이동 → Undo → 선 더블클릭 | A가 (102,94)가 된다. Undo는 A만 복구하고 보기를 유지한다. 새 꺾임점은 클릭한 선의 문서 좌표에 생긴다. | [m3-viewport.spec.ts](../tests/system/m3-viewport.spec.ts) |
+| ST-25 | 시스템 | 추가 요청 | 2.5 | P2 | 상태 전이 | A, B 배치 주석이 있는 코드 입력 | + 버튼 → 빈 공간 드래그 중 Esc → 다시 화면 이동 → 보기 초기화 | +는 120%를 표시한다. Esc는 이동 전 보기로 돌아간다. 초기화는 다이어그램 전체를 여백 안에 맞추고 가운데 정렬하며 원문은 그대로다. | [m3-viewport.spec.ts](../tests/system/m3-viewport.spec.ts) |
+| ST-26 | 시스템 | 추가 요청 | 2.5 | P2 | 오류 추측 | 긴 관계 라벨을 가진 클래스 A → B | 확대·화면 이동 → 보기 초기화 → 초기화 반복 | 노드와 긴 라벨이 모두 캔버스 안에 여백을 두고 보이며 가운데 정렬된다. 원문은 그대로이고 반복 초기화 결과가 같다. | [m3-viewport.spec.ts](../tests/system/m3-viewport.spec.ts) |
+| ST-27 | 시스템 | 추가 요청 | 2.5 | P2 | 오류 추측 | 긴 critical 제목과 option을 가진 시퀀스 | 확대·화면 이동 → 보기 초기화 → 초기화 반복 | 참여자·메시지·생명선·긴 블록 제목이 모두 캔버스 안에 보인다. 원문은 그대로이고 반복 초기화 결과가 같다. | [m3-viewport.spec.ts](../tests/system/m3-viewport.spec.ts) |
+| ST-28 | 시스템 | FR-2, FR-3, FR-13 | 2.1, 1.3, 5.3, 5.2 | P1 | 상태 전이, 왕복 | User(60,70)·Server(350,70)와 activate/deactivate·alt/else가 있는 시퀀스 | User를 Server 오른쪽으로 이동 → 확대 상태에서 Server 이동 → Undo/Redo → 저장 후 다른 예제로 전환 → 재열기 | activate/deactivate·alt/else 모두 오른쪽 끝을 같은 위치(139→429→529)에 맞춰 가장 왼쪽 생명선 바깥에 표시된다. 가장 왼쪽 참여자가 바뀌어도 같은 열을 유지하며 Undo/Redo·재열기로 위치가 복원된다. | [m3-sequence-annotations.spec.ts](../tests/system/m3-sequence-annotations.spec.ts) |
+| ST-29 | 시스템 | FR-9, FR-3, FR-8, FR-13 | 2.2, 1.3, 5.3, 5.2, 3.1 | P1 | 상태 전이, 왕복 | User·Server와 활성화·분기가 있는 시퀀스 | 첫 선을 100 아래로 드래그 → Undo/Redo → 코드 재편집 → User를 Server 오른쪽으로 이동 → 저장·재열기 | 첫 화살표는 y=300, 꺾임점 0개, 양 끝은 생명선 위다. activate 설명은 y=324, 후속 메시지는 y=348이다. 코드·저장 복원 후에도 같은 위치와 설명 연결을 유지한다. | [m3-sequence-drag.spec.ts](../tests/system/m3-sequence-drag.spec.ts) |
+| ST-30 | 시스템 | FR-9, FR-10, FR-8 | 2.2, 2.3, 2.5, 5.3 | P1 | 상태 전이 | 시퀀스 예제를 확대·화면 이동한 상태 | 선을 60 아래로 이동 → 더블클릭으로 점 1개 추가 → 점 이동 → 선 전체를 40 아래로 이동 → 초기화 → Undo → 드래그 중 Esc | 수직 이동만으로 점이 늘지 않는다. 점이 있는 경로는 모양을 유지하며 이동한다. 초기화는 높이·점을 함께 복구하고 Undo로 되돌리며 취소는 코드를 바꾸지 않는다. | [m3-sequence-drag.spec.ts](../tests/system/m3-sequence-drag.spec.ts) |
 
 ## 3. 이전 ID 대응표
 
@@ -92,6 +100,14 @@
 | TC-CANVAS-2.3-01 | ST-17 |
 | TC-CANVAS-2.3-02 | ST-18 |
 | TC-CANVAS-2.4-01 | ST-19 |
+| TC-CANVAS-2.5-01 | ST-23 |
+| TC-CANVAS-2.5-02 | ST-24 |
+| TC-CANVAS-2.5-03 | ST-25 |
+| TC-CANVAS-2.5-04 | ST-26 |
+| TC-CANVAS-2.5-05 | ST-27 |
+| TC-CANVAS-2.1-04 | ST-28 |
+| TC-CANVAS-2.2-01 | ST-29 |
+| TC-CANVAS-2.2-02 | ST-30 |
 | TC-SYNC-3.1-02 | AT-02 |
 | TC-FILE-5.2-01 | AT-03 |
 | ~~TC-SYNC-3.1-01~~ | 삭제됨(2026-11-23). AT-02, AT-03과 같은 흐름 |

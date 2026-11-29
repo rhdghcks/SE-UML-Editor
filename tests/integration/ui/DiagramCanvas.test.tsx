@@ -4,8 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState, useSyncExternalStore } from 'react';
 import { DiagramCanvas } from '../../../src/ui/DiagramCanvas';
 import { DiagramStore } from '../../../src/core/diagram-store';
-import { writeRoute } from '../../../src/core/route-editing';
-import { readRoutes } from '../../../src/core/manual-routes';
+import { writeRoute, writeSequenceOffset } from '../../../src/core/route-editing';
+import { readRoutes, readSequenceOffsets } from '../../../src/core/manual-routes';
 import { BasicMermaidParser } from '../../../src/adapters/basic-mermaid-parser';
 import { GridLayout } from '../../../src/adapters/grid-layout';
 import type { BendPoint } from '../../../src/core/manual-routes';
@@ -14,6 +14,9 @@ import type { BendPoint } from '../../../src/core/manual-routes';
 beforeAll(() => {
   const identity = { inverse: () => identity };
   Object.defineProperty(SVGElement.prototype, 'getScreenCTM', { configurable: true, value: () => identity });
+  Object.defineProperty(SVGElement.prototype, 'getBBox', {
+    configurable: true, value: () => ({ x: 60, y: 70, width: 480, height: 112 }),
+  });
   Object.defineProperty(Element.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
   Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
     configurable: true, value(this: SVGElement) { return (this.textContent ?? '').length * 10; },
@@ -42,14 +45,17 @@ function setup(source = classSource(), options: Options = {}) {
     const document = useSyncExternalStore(store.subscribe, store.getSnapshot);
     const [selected, setSelected] = useState<string | null>(null);
     return <DiagramCanvas document={document} disabled={options.disabled ?? false}
-      selected={selected} onSelect={setSelected} onMove={store.moveNode} onResize={store.resizeNode}
-      onRouteChange={(key, points) => {
+      onMove={store.moveNode} onResize={store.resizeNode}
+      onRouteChange={(key, points, offsetY) => {
         if (options.failRoute) throw new Error('간선을 바꿀 수 없습니다.');
-        store.updateSource(writeRoute(store.getSnapshot().source, key, points));
+        let source = writeRoute(store.getSnapshot().source, key, points);
+        if (offsetY !== undefined) source = writeSequenceOffset(source, key, offsetY);
+        store.updateSource(source);
       }}
       onError={message => { if (message) errors.push(message); }}
       onInteractionStart={() => { releases.begun++; return () => { releases.released++; }; }}
-      snapNode={options.snap ?? (point => point)} />;
+      snapNode={options.snap ?? (point => point)}
+      onChangeNodeColor={store.setNodeColor}/>;
   }
   const view = render(<Harness />);
   const svg = view.container.querySelector<SVGSVGElement>('svg.diagram-svg')!;
@@ -123,9 +129,16 @@ describe('DiagramCanvas ↔ DiagramStore 포인터 편집 [SPEC-2.1]', () => {
 describe('DiagramCanvas 간선 편집 [SPEC-2.3]', () => {
   const handles = (container: HTMLElement) => container.querySelectorAll('.bend-handle');
 
-  it('간선을 끌면 꺾임점 두 개가 생기고 양 끝 노드는 움직이지 않는다 [SPEC-2.2][SPEC-3.2]', () => {
-    const { store, view, drag, routes } = setup();
+  it('직선 드래그와 라벨 더블클릭은 점을 만들지 않고 선 더블클릭으로만 추가한다 [SPEC-2.2][SPEC-3.2]', () => {
+    const { store, view, drag, routes, at } = setup(classSource('classDiagram\nA --> B : relation'));
     const before = store.getSnapshot().layout;
+    drag(edgeOf(view.container), [300, 126], [300, 206]);
+    fireEvent.doubleClick(view.container.querySelector('.canvas-edge text')!, at(300, 116));
+    expect(routes().size).toBe(0);
+    expect(handles(view.container)).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '꺾임점 추가' })).toBeNull();
+    fireEvent.doubleClick(edgeOf(view.container), at(280, 126));
+    fireEvent.doubleClick(edgeOf(view.container), at(320, 126));
     drag(edgeOf(view.container), [300, 126], [300, 206]);
 
     const [[, points]] = [...routes()];
@@ -135,9 +148,12 @@ describe('DiagramCanvas 간선 편집 [SPEC-2.3]', () => {
     expect(handles(view.container)).toHaveLength(2);
   });
 
-  it('꺾임점 이동·삭제·추가·더블클릭 추가·초기화가 경로에 반영된다', () => {
+  it('꺾임점 이동·삭제·선 더블클릭 추가·초기화가 경로에 반영된다', () => {
     const { view, drag, routes, at, svg } = setup();
-    drag(edgeOf(view.container), [300, 126], [300, 206]);
+    // 브라우저 더블클릭은 먼저 pointerdown/up으로 선을 선택한다.
+    drag(edgeOf(view.container), [280, 126], [280, 126]);
+    fireEvent.doubleClick(edgeOf(view.container), at(280, 126));
+    fireEvent.doubleClick(edgeOf(view.container), at(320, 126));
     const first = handles(view.container)[0];
     const cx = Number(first.getAttribute('cx')), cy = Number(first.getAttribute('cy'));
 
@@ -148,7 +164,7 @@ describe('DiagramCanvas 간선 편집 [SPEC-2.3]', () => {
     expect([...routes().values()][0]).toHaveLength(1);
     expect(screen.getByRole('button', { name: '꺾임점 삭제' })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: '꺾임점 추가' }));
+    fireEvent.doubleClick(edgeOf(view.container), at(300, 126));
     expect([...routes().values()][0]).toHaveLength(2);
 
     fireEvent.doubleClick(edgeOf(view.container), at(300, 126));
@@ -164,10 +180,76 @@ describe('DiagramCanvas 간선 편집 [SPEC-2.3]', () => {
   });
 
   it('간선 변경이 거부되면 오류를 알리고 경로를 바꾸지 않는다 [SPEC-1.2]', () => {
-    const { view, drag, routes, errors } = setup(classSource(), { failRoute: true });
-    drag(edgeOf(view.container), [300, 126], [300, 206]);
+    const { view, routes, errors, at } = setup(classSource(), { failRoute: true });
+    fireEvent.doubleClick(edgeOf(view.container), at(300, 126));
     expect(errors).toEqual(['간선을 바꿀 수 없습니다.']);
     expect(routes().size).toBe(0);
+  });
+});
+
+describe('시퀀스 화살표 수직 드래그 [SPEC-2.2]', () => {
+  const code = 'sequenceDiagram\nUser->>Server: call\nactivate Server\nServer-->>User: reply\ndeactivate Server';
+  const source = code + '\n%% @se-uml-layout ' + JSON.stringify({ version: 1, nodes: {
+    'participant:User': { ...BOXES['class:A'], height: 70 },
+    'participant:Server': { ...BOXES['class:B'], height: 70 },
+  } });
+  it('직선 전체와 메시지 문구를 수직 이동하되 점을 만들지 않고 한 단계 Undo로 복구한다 [SPEC-5.3][SPEC-1.3]', () => {
+    const { store, view, svg, at, drag } = setup(source);
+    const edge = edgeOf(view.container);
+    const layout = store.getSnapshot().layout;
+    drag(edge, [300, 200], [340, 300]);
+    expect(edge).toHaveAttribute('points', '155,300 445,300');
+    expect(view.container.querySelectorAll('.bend-handle')).toHaveLength(0);
+    expect(view.container.querySelector('.canvas-edge text')).toHaveAttribute('y', '290');
+    expect(screen.getByText('activate: Server')).toHaveAttribute('y', '324');
+    expect([...readSequenceOffsets(store.getSnapshot().source).values()]).toEqual([100]);
+    expect(store.getSnapshot().layout).toEqual(layout);
+    expect(store.getSnapshot().source.split('\n%%')[0]).toBe(code);
+    const moved = store.getSnapshot();
+    drag(edge, [300, 300], [380, 300]);
+    expect(store.getSnapshot()).toBe(moved);
+    act(() => store.undo());
+    expect(edge).toHaveAttribute('points', '155,200 445,200');
+    act(() => store.redo());
+    expect(edge).toHaveAttribute('points', '155,300 445,300');
+    fireEvent.pointerDown(edge, at(300, 300));
+    fireEvent.pointerMove(svg, at(300, 350));
+    expect(edge).toHaveAttribute('points', '155,350 445,350');
+    fireEvent.keyDown(svg, { key: 'Escape' });
+    fireEvent.pointerUp(svg, at(300, 350));
+    expect(store.getSnapshot().source).toBe(moved.source);
+    expect(edge).toHaveAttribute('points', '155,300 445,300');
+  });
+
+  it('꺾인 선도 같은 모양으로 이동하고 경로 초기화와 Undo가 높이·점을 함께 복구한다 [SPEC-2.3][SPEC-5.3]', () => {
+    const { store, view, drag, at, svg } = setup(source);
+    const edge = edgeOf(view.container);
+    drag(edge, [300, 200], [300, 200]);
+    fireEvent.doubleClick(edge, at(300, 200));
+    const handle = view.container.querySelector('.bend-handle')!;
+    drag(handle, [300, 200], [300, 225]);
+    drag(edge, [227.5, 212.5], [307.5, 272.5]);
+    expect(edge).toHaveAttribute('points', '155,260 300,285 445,260');
+    expect(view.container.querySelectorAll('.bend-handle')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '경로 초기화' }));
+    expect(edge).toHaveAttribute('points', '155,200 445,200');
+    act(() => store.undo());
+    expect(edge).toHaveAttribute('points', '155,260 300,285 445,260');
+    // Another pointer and pointercancel never commit the temporary move.
+    const before = store.getSnapshot();
+    fireEvent.pointerDown(edge, at(227.5, 272.5));
+    fireEvent.pointerMove(svg, at(227.5, 300, { pointerId: 2 }));
+    fireEvent.pointerCancel(svg, at(227.5, 300));
+    expect(store.getSnapshot()).toBe(before);
+  });
+
+  it('박스·앞 행을 넘지 않도록 제한하며 이동이 거부되면 오류를 알리고 원문을 유지한다 [SPEC-1.2]', () => {
+    const { store, view, drag, errors } = setup(source, { failRoute: true });
+    const before = store.getSnapshot();
+    drag(edgeOf(view.container), [300, 200], [300, -500]);
+    expect(errors).toEqual(['간선을 바꿀 수 없습니다.']);
+    expect(store.getSnapshot()).toBe(before);
+    expect(edgeOf(view.container)).toHaveAttribute('points', '155,200 445,200');
   });
 });
 
@@ -181,7 +263,7 @@ describe('DiagramCanvas 상태 전이 [SPEC-1.2]', () => {
     expect(store.getSnapshot()).toBe(before);
     expect(releases.begun).toBe(0);
     expect(view.container.querySelector('g.canvas-node.disabled')).not.toBeNull();
-    for (const name of ['텍스트에 맞추기', '꺾임점 추가', '꺾임점 삭제', '경로 초기화']) {
+    for (const name of ['텍스트에 맞추기', '꺾임점 삭제', '경로 초기화']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
   });
@@ -204,6 +286,76 @@ describe('DiagramCanvas 상태 전이 [SPEC-1.2]', () => {
     expect(screen.getByText('loop: retry')).toBeInTheDocument();
     expect(screen.getByText('ping')).toBeInTheDocument();
   });
+
+  it('참여자 드래그 미리보기·취소와 크기 변경이 활성화·분기 설명 위치에 반영된다 [SPEC-2.1][SPEC-2.4][SPEC-1.3]', () => {
+    const code = 'sequenceDiagram\nUser->>Server: call\nactivate Server\nServer-->>User: reply\ndeactivate Server\nalt valid\nUser->>Server: next\nelse expired\nServer-->>User: no\nend';
+    const source = code + '\n%% @se-uml-layout ' + JSON.stringify({ version: 1, nodes: {
+      'participant:User': { ...BOXES['class:A'], height: 70 },
+      'participant:Server': { ...BOXES['class:B'], height: 70 },
+    } });
+    const { store, svg, box, at, drag } = setup(source);
+    const label = screen.getByText('activate: Server');
+    expect(label).toHaveAttribute('x', '139');
+    expect(label).toHaveAttribute('text-anchor', 'end');
+    fireEvent.pointerDown(box('participant:User'), at(100, 100));
+    fireEvent.pointerMove(svg, at(650, 100));
+    expect(label).toHaveAttribute('x', '429');
+    expect(screen.getByText('else: expired')).toHaveAttribute('x', '429');
+    fireEvent.pointerCancel(svg, at(650, 100));
+    expect(label).toHaveAttribute('x', '139');
+    expect(store.getSnapshot().source).toBe(source);
+    drag(box('participant:User'), [100, 100], [650, 100]);
+    act(() => store.resizeNode('participant:Server', 230, 100));
+    expect(label).toHaveAttribute('x', '449');
+    expect(screen.getByText('deactivate: Server')).toHaveAttribute('x', '449');
+    expect(screen.getByText('alt: valid')).toHaveAttribute('x', '449');
+    expect(store.getSnapshot().source.split('\n%%')[0]).toBe(code);
+  });
 });
 
-function edgeOf(container: HTMLElement) { return container.querySelector('g.canvas-edge')!; }
+describe('DiagramCanvas 보기 조작과 문서 상태 연결 [SPEC-2.5]', () => {
+  it('휠과 보기 버튼은 문서·Undo를 바꾸지 않고 배율 제한과 초기화를 적용한다', () => {
+    const { store, svg } = setup();
+    const before = store.getSnapshot();
+    fireEvent.wheel(svg, { clientX: 300, clientY: 200, deltaY: -200, deltaMode: 0 });
+    expect(screen.getByLabelText('캔버스 배율')).toHaveTextContent('135%');
+    fireEvent.click(screen.getByRole('button', { name: '캔버스 확대' }));
+    fireEvent.click(screen.getByRole('button', { name: '캔버스 축소' }));
+    for (let i = 0; i < 10; i++) fireEvent.wheel(svg, { deltaY: -500 });
+    expect(screen.getByLabelText('캔버스 배율')).toHaveTextContent('400%');
+    expect(screen.getByRole('button', { name: '캔버스 확대' })).toBeDisabled();
+    for (let i = 0; i < 10; i++) fireEvent.wheel(svg, { deltaY: 500, deltaMode: 1 });
+    expect(screen.getByLabelText('캔버스 배율')).toHaveTextContent('25%');
+    expect(screen.getByRole('button', { name: '캔버스 축소' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '보기 초기화' }));
+    expect(screen.getByLabelText('캔버스 배율')).toHaveTextContent('178%');
+    expect(store.getSnapshot()).toBe(before);
+    expect(store.canUndo()).toBe(false);
+  });
+
+  it('화면 이동은 빈 공간 왼쪽·가운데 버튼으로 시작하고 취소·문서 교체·해제에서 배치 대기를 끝낸다', () => {
+    const { store, svg, view, box, at, drag, releases } = setup();
+    const world = view.container.querySelector('.canvas-world')!;
+    const background = view.container.querySelector('.canvas-background')!;
+    const before = store.getSnapshot();
+    drag(background, [600, 200], [645, 230]);
+    expect(world).toHaveAttribute('transform', 'translate(45 30) scale(1)');
+    fireEvent.pointerDown(box('class:A'), at(100, 100, { button: 1 }));
+    fireEvent.pointerMove(svg, at(150, 140));
+    fireEvent.keyDown(svg, { key: 'Escape' });
+    fireEvent.pointerUp(svg, at(150, 140));
+    expect(world).toHaveAttribute('transform', 'translate(45 30) scale(1)');
+    expect(store.getSnapshot()).toBe(before);
+    fireEvent.pointerDown(background, at(600, 200));
+    fireEvent.pointerMove(svg, at(650, 250, { pointerId: 2 }));
+    fireEvent.wheel(svg, { deltaY: -200 });
+    expect(world).toHaveAttribute('transform', 'translate(45 30) scale(1)');
+    act(() => store.updateSource(classSource('classDiagram\nA --> B\nclass C')));
+    expect(world).toHaveAttribute('transform', 'translate(45 30) scale(1)');
+    fireEvent.pointerDown(background, at(600, 200));
+    view.unmount();
+    expect(releases).toEqual({ begun: 4, released: 4 });
+  });
+});
+
+function edgeOf(container: HTMLElement) { return container.querySelector('g.canvas-edge .edge-line')!; }

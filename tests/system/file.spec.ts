@@ -92,8 +92,12 @@ test('[ST-20] 좌표·크기·색상·꺾임을 편집해 저장한 파일을 �
   await source.fill('classDiagram\nA --> B\n%% @se-uml-layout ' + JSON.stringify({ version: 1, nodes: boxes }));
   await page.getByRole('checkbox', { name: '노드·간선 스냅' }).uncheck();
 
-  await dragSvg(page, [300, 126], [300, 206]);                       // 간선 꺾기
+  for (const x of [280, 320]) {                                      // 선 더블클릭으로 꺾임점 2개
+    const point = await toScreen(page, x, 126);
+    await page.mouse.dblclick(point.x, point.y);
+  }
   await expect(page.locator('.bend-handle')).toHaveCount(2);
+  await dragSvg(page, [300, 126], [300, 206]);                       // 간선 꺾기
   await page.locator('[data-node-id="class:A"] .node-box').click();
   await page.getByTitle('#dff2e5').click();                          // 색상
   await dragSvg(page, [245, 177], [285, 207]);                       // 크기 조절 핸들
