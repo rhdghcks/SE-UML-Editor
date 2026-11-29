@@ -81,7 +81,15 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
   const [fileError, setFileError] = useState('');
   const [importDraft, setImportDraft] = useState<string | null>(null);
   const [importError, setImportError] = useState('');
-  const fileInput = useRef<HTMLInputElement>(null);
+  const importDialog = useRef<HTMLDialogElement>(null);
+  const importFileInput = useRef<HTMLInputElement>(null);
+  const isImportOpen = importDraft !== null;
+  useLayoutEffect(() => {
+    const dialog = importDialog.current;
+    if (!isImportOpen || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isImportOpen]);
   const [savedSource, setSavedSource] = useState(() => store.getSnapshot().source);
   const dirty = snapshot.source !== savedSource;
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -119,7 +127,11 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
   };
 
   const request = useRef(0);
-  const openFile = async (file: File | undefined) => {
+  const closeImport = () => {
+    request.current++;
+    setImportDraft(null);
+  };
+  const openFile = async (file: File | undefined, fromDialog = false) => {
     if (!file || !confirmDiscard()) return;
     const ticket = ++request.current;
     const revision = store.getSnapshot().revision;
@@ -129,8 +141,12 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
       store.openSource(source);
       opened();
       setFileError('');
+      if (fromDialog) closeImport();
     } catch (error) {
-      if (ticket === request.current) setFileError(`열 수 없는 파일이에요. ${message(error)}`);
+      if (ticket === request.current && revision === store.getSnapshot().revision) {
+        const report = fromDialog ? setImportError : setFileError;
+        report(`열 수 없는 파일이에요. ${message(error)}`);
+      }
     }
   };
 
@@ -284,28 +300,29 @@ export function App({ exporter = defaultExporter, saveImage = saveBlob, files = 
     <div className="toolbar">
       <button onClick={() => openDocument('sequenceDiagram')}>새로 만들기</button>
       <button onClick={() => { setImportDraft(''); setImportError(''); }}>가져오기</button>
-      {importDraft !== null && <div className="modal-backdrop" onKeyDown={event => {
-        if (event.key === 'Escape') setImportDraft(null);
-      }}>
-        <form className="modal import-dialog" role="dialog" aria-modal="true" aria-label="Mermaid 가져오기"
+      {importDraft !== null && <dialog ref={importDialog} className="modal import-dialog" aria-label="Mermaid 가져오기"
+        onCancel={event => { event.preventDefault(); closeImport(); }}>
+        <form
           onSubmit={event => {
             event.preventDefault();
             try {
-              if (openDocument(importDraft)) setImportDraft(null);
+              if (openDocument(importDraft)) closeImport();
             } catch (error) { setImportError(message(error)); }
           }}>
           <h2>Mermaid 가져오기</h2>
           <textarea aria-label="가져올 Mermaid 코드" autoFocus value={importDraft}
-            onChange={event => { setImportDraft(event.target.value); setImportError(''); }} />
+            onChange={event => { request.current++; setImportDraft(event.target.value); setImportError(''); }} />
           {importError && <p role="alert">{importError}</p>}
+          <input ref={importFileInput} hidden type="file" accept=".mmd,.txt,text/plain"
+            onChange={event => { void openFile(event.target.files?.[0], true); event.target.value = ''; }} />
           <div className="modal-actions">
-            <button type="button" onClick={() => setImportDraft(null)}>취소</button>
-            <button type="button" onClick={() => { setImportDraft(null); fileInput.current?.click(); }}>파일 선택</button>
+            <button type="button" onClick={closeImport}>취소</button>
+            <button type="button" onClick={() => importFileInput.current?.click()}>파일 선택</button>
             <button disabled={!importDraft.trim()}>코드 가져오기</button>
           </div>
         </form>
-      </div>}
-      <label className="file-input">.mmd 열기<input ref={fileInput} type="file" accept=".mmd,.txt,text/plain"
+      </dialog>}
+      <label className="file-input">.mmd 열기<input type="file" accept=".mmd,.txt,text/plain"
         onChange={(event) => { void openFile(event.target.files?.[0]); event.target.value = ''; }} /></label>
       <button disabled={Boolean(snapshot.error)} onClick={() => void saveFile()} title="Ctrl+S">파일 저장</button>
       <button disabled={!canExport} onClick={() => setExportOpen(true)}>내보내기</button>

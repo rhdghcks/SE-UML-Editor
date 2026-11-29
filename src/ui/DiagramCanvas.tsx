@@ -79,22 +79,27 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   const rowPositions = sequenceRowPositions(displayDocument);
   // Reserve space to the left without changing any persisted participant/message coordinates.
   // Use conservative Arial 32px character widths; the SVG export uses the same gutter.
-  const savedEdges = canvasEdges(shown);
+  const frames = sequenceFrames(rows, rowPositions, displayLayout, edges);
+  const savedEdges = preview ? canvasEdges(shown) : edges;
+  const savedFrames = preview ? sequenceFrames(rows, sequenceRowPositions(shown), layout, savedEdges) : frames;
+  const topGutter = Math.max(0, ...savedFrames.map(frame => 2 - frame.y));
   const labels = savedEdges.filter(edge => edge.label).map(edge => ({
     x: edgeLabelPosition(edge).x, halfWidth: estimateTextWidth(edge.label) / 2,
   }));
-  const leftGutter = Math.max(0, ...labels.map(label => label.halfWidth + 16 - label.x),
+  const leftGutter = Math.max(0, ...savedFrames.map(frame => 2 - frame.x), ...labels.map(label => label.halfWidth + 16 - label.x),
     ...rows.flatMap((row, index) => {
       const label = sequenceLabelPosition(row, index, layout);
       return label ? [estimateTextWidth(row.text) + 16 - label.x] : [];
     }));
   // A fixed viewBox during a gesture prevents the coordinate system moving under the pointer.
   const points = savedEdges.flatMap(edge => edge.points);
-  const width = Math.max(900, ...Object.values(layout).map(box => box.x + box.width + 60),
+  const width = Math.max(900, ...savedFrames.map(frame => frame.x + frame.width + 2), ...Object.values(layout).map(box => box.x + box.width + 60),
     ...points.map(p => p.x + 32), ...labels.map(label => label.x + label.halfWidth + 16)) + leftGutter;
-  const height = Math.max(480, ...Object.values(layout).map(box => box.y + box.height + 100),
+  const worldHeight = Math.max(480, ...savedFrames.map(frame => frame.y + frame.height + 35), ...Object.values(layout).map(box => box.y + box.height + 100),
     ...points.map(p => p.y + 40), model.kind === 'sequence'
     ? (sequenceRowPositions(shown).at(-1) ?? firstSequenceRow(layout)) + 65 : 0);
+
+  const height = worldHeight + topGutter;
 
   function releaseLayout() {
     const release = releaseInteraction.current;
@@ -112,7 +117,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     let bounds: DOMRect;
     try { bounds = element.getBBox(); }
     finally { if (transform !== null) element.setAttribute('transform', transform); }
-    setView(fitViewport({ x: bounds.x + leftGutter, y: bounds.y, width: bounds.width, height: bounds.height }, { width, height }));
+    setView(fitViewport({ x: bounds.x + leftGutter, y: bounds.y + topGutter, width: bounds.width, height: bounds.height }, { width, height }));
   }, [fitRequest]);
   function cancel() {
     if (pan.current) setView(pan.current.view);
@@ -352,7 +357,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
 
       const y = activation.start >= 0 ? rowPositions[activation.start] : box.y + box.height / 2
 
-      const afterY = activation.end < rowPositions.length ? rowPositions[activation.end] : height - 35
+      const afterY = activation.end < rowPositions.length ? rowPositions[activation.end] : worldHeight - 35
 
       const h = afterY - y;
       return (
@@ -534,16 +539,16 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
         </defs>
         <rect className="canvas-background" width={width} height={height} fill="white" />
 
-        <g ref={world} className="canvas-world" fontFamily="Arial, sans-serif" fontSize={CANVAS_FONT_SIZE} transform={`translate(${viewport.x + leftGutter * viewport.scale} ${viewport.y}) scale(${viewport.scale})`}>
+        <g ref={world} className="canvas-world" fontFamily="Arial, sans-serif" fontSize={CANVAS_FONT_SIZE} transform={`translate(${viewport.x + leftGutter * viewport.scale} ${viewport.y + topGutter * viewport.scale}) scale(${viewport.scale})`}>
 
           {/* 시퀸스 다이어그램 participant 줄 */}
           {model.kind === 'sequence' && model.participants.map(participant => {
             const box = displayLayout[participant.id];
             return box && <line key={participant.id} x1={box.x + box.width / 2} y1={box.y + box.height}
-              x2={box.x + box.width / 2} y2={height - 35} stroke="#9da7b6" strokeDasharray="6 5" pointerEvents="none" />;
+              x2={box.x + box.width / 2} y2={worldHeight - 35} stroke="#9da7b6" strokeDasharray="6 5" pointerEvents="none" />;
           })}
 
-          {sequenceFrames(rows, rowPositions, displayLayout).map(frame =>
+          {frames.map(frame =>
             <g key={frame.id} className="sequence-frame" pointerEvents="none" fill="none" stroke="#9da7b6">
               <rect x={frame.x} y={frame.y} width={frame.width} height={frame.height} />
               {frame.dividers.map(y => <line key={y} x1={frame.x} x2={frame.x + frame.width}

@@ -73,7 +73,18 @@ test('[TC-CODE-1.4-01] 가져오기 오류와 새 문서 확인 취소는 현재
   await draft.fill('flowchart LR\nA --> B');
   await dialog.getByRole('button', { name: '코드 가져오기' }).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
-  await expect(editor).toHaveValue(original);
+  await expect(page.locator('textarea.code-input-area')).toHaveValue(original);
+  await draft.fill('classDiagram\nclass Draft');
+  const pending = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: '파일 선택' }).click();
+  const chooser = await pending;
+  await chooser.setFiles([]);
+  await expect(draft).toHaveValue('classDiagram\nclass Draft');
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'invalid.mmd', mimeType: 'text/plain', buffer: Buffer.from('invalid'),
+  });
+  await expect(dialog.getByRole('alert')).toContainText('열 수 없는 파일');
+  await expect(draft).toHaveValue('classDiagram\nclass Draft');
   await draft.fill('classDiagram\nclass Imported');
   await dialog.getByRole('button', { name: '코드 가져오기' }).click();
   await expect(page.locator('[data-node-id="class:Imported"]')).toBeVisible();
@@ -86,4 +97,18 @@ test('[TC-CODE-1.4-01] 가져오기 오류와 새 문서 확인 취소는 현재
   await page.getByRole('button', { name: '새로 만들기' }).click();
   await expect(editor).toHaveValue('sequenceDiagram');
   await expect(page.locator('g.canvas-node')).toHaveCount(0);
+  const importButton = page.getByRole('button', { name: '가져오기', exact: true });
+  await importButton.click();
+  await draft.focus();
+  await draft.press('Shift+Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null
+    || document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await importButton.click();
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'from-file.mmd', mimeType: 'text/plain', buffer: Buffer.from('classDiagram\nclass FromFile'),
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-node-id="class:FromFile"]')).toBeVisible();
 });

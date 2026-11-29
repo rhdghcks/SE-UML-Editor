@@ -56,13 +56,13 @@ describe('시퀀스 설명의 참여자 기준 위치 [SPEC-1.3][SPEC-2.1]', () 
     ];
     const rows = sequenceRows(steps);
     expect(rows[0].participants).toEqual(['participant:Server']);
-    const [outer, inner, other] = sequenceFrames(rows, [200, 265, 330, 395, 460], layout);
+    const [outer, inner, other] = sequenceFrames(rows, [200, 265, 330, 395, 460], layout, []);
     expect(outer.dividers).toEqual([383]);
     expect(inner.dividers).toEqual([]);
     expect(inner.x).toBeGreaterThan(outer.x);
     expect(inner.y + inner.height).toBeLessThan(outer.y + outer.height);
     expect(other.y).toBeGreaterThan(outer.y + outer.height);
-    expect(sequenceFrames(rows, [200, 265, 330, 395, 460], {})).toEqual([]);
+    expect(sequenceFrames(rows, [200, 265, 330, 395, 460], {}, [])).toEqual([]);
   });
 
   it('참조가 없는 블록은 현재 다이어그램을 따르고 누락된 대상이나 메시지는 설명을 만들지 않는다', () => {
@@ -93,7 +93,7 @@ describe('시퀀스 화살표의 수직 위치 [SPEC-2.2]', () => {
     const [first, second] = canvasEdges(doc);
     expect(first.points).toEqual([{ x: 155, y: 300 }, { x: 445, y: 300 }]);
     expect(second.points).toEqual([{ x: 445, y: 348 }, { x: 155, y: 348 }]);
-    expect(first.sequence).toEqual({ offsetY: 100, storedOffsetY: 100, minY: 164 });
+    expect(first.sequence).toEqual({ rowId: 'm1', offsetY: 100, storedOffsetY: 100, minY: 164 });
     if (doc.model.kind !== 'sequence') throw new Error('Expected sequence');
     const on = sequenceRows(doc.model.steps)[1];
     expect(sequenceLabelPosition(on, 1, layout, sequenceRowPositions(doc)[1]))
