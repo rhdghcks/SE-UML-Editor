@@ -46,6 +46,7 @@ npm run build
 ## 문서
 
 - [아키텍처·데이터 계약](docs/ARCHITECTURE.md)
+- [양방향 편집 클래스·시퀀스 다이어그램](docs/EDITING_DIAGRAMS.md)
 - [팀원 개발 가이드 및 코딩 도구 프롬프트](docs/TEAM_DEVELOPMENT.md)
 - [프로젝트 요구사항 명세서](https://app.notion.com/p/2e269c9c218383dfb5380180743be5ea)
 - [소프트웨어 테스트 계획 및 테스트 케이스 명세서](https://app.notion.com/p/42369c9c21838147a203fe2c5e588a5a)
