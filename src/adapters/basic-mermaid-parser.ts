@@ -8,7 +8,7 @@ import type {
 type SourceLine = { lineNumber: number; text: string };
 const ID = '[A-Za-z_][A-Za-z0-9_]*';
 const RELATION = /^([A-Za-z_]\w*)\s*(<\|--|--\|>|\*--|o--|-->|--|\.\.>|\.\.\|>)\s*([A-Za-z_]\w*)(?:\s*:\s*(.*))?$/;
-const MESSAGE = /^([A-Za-z_][\w]*)\s*(-->>|->>|-->|->)\s*([A-Za-z_][\w]*)\s*:\s*(.+)$/;
+const MESSAGE = /^([A-Za-z_][\w]*)\s*(-->>|->>|-->|->|--\)|-\)|--x|-x)\s*([A-Za-z_][\w]*)\s*:\s*(.+)$/;
 
 function fail(line: SourceLine, message: string): never {
   throw new Error(`${line.lineNumber}행: ${message} (${line.text})`);
