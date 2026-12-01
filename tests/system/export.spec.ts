@@ -130,7 +130,7 @@ async function openCode(page: Page, code: string, settledRevision: 1 | 2) {
   await page.goto('/');
   await source(page).fill(code);
   await expect(page.locator('.feedback.error')).toHaveCount(0);
-  await expect(page.getByText(new RegExp(`^revision ${settledRevision} ·`))).toBeVisible();
+  await expect(page.getByTestId('document-status')).toHaveAttribute('data-revision', String(settledRevision));
   const viewBox = await page.locator('svg.diagram-svg').getAttribute('viewBox');
   if (!viewBox) throw new Error('캔버스에 viewBox가 없습니다.');
   const [, , width, height] = viewBox.split(' ').map(Number);

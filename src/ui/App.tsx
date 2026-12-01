@@ -315,8 +315,7 @@ export function App({
   return <main className="app">
     <header className="app-header">
       <div>
-        <h1>SE-UML Editor</h1>
-        <p>공통 모델과 편집 흐름을 확인하는 개발용 화면</p>
+        <h1>UML Editor</h1>
       </div>
       <div className="actions">
         <button onClick={() => openDocument(CLASS_EXAMPLE)}>클래스 예제</button>
@@ -398,7 +397,7 @@ export function App({
           onChange={event => setNodeName(event.target.value)} />
         <button disabled={!nodeName || Boolean(snapshot.error)}>객체 추가</button>
       </form>
-      <span>revision {snapshot.revision} · {snapshot.model.kind === 'class' ? 'Class' : 'Sequence'}{dirty ? ' · 저장 안 됨' : ''}</span>
+      <span data-testid="document-status" data-revision={snapshot.revision}>{snapshot.model.kind === 'class' ? 'Class' : 'Sequence'}{dirty ? ' · 저장 안 됨' : ''}</span>
       <label><input type="checkbox" checked={snapEnabled} onChange={event => {
         snap.enabled = event.target.checked; setSnapEnabled(event.target.checked);
       }} /> 노드·간선 스냅</label>
@@ -439,11 +438,11 @@ export function App({
             onScroll={syncScroll} />
         </div>
         <div className={snapshot.error ? 'feedback error' : 'feedback'}>
-          {snapshot.error ?? '코드가 유효합니다. 캔버스에서 노드를 드래그해 보세요.'}
+          {snapshot.error ?? '문법 오류 없음'}
         </div>
       </section>
       <section className="canvas-panel">
-        <div className="panel-heading">캔버스 (개발용 미리보기)</div>
+        <div className="panel-heading">{standard ? 'Mermaid 미리보기' : '편집 캔버스'}</div>
         {standard ? <MermaidPreview document={snapshot} renderer={renderer} /> : <DiagramCanvas document={snapshot} disabled={Boolean(snapshot.error)}
           onMove={byUser(store.moveNode)} onResize={byUser(store.resizeNode)}
           onRouteChange={byUser(updateRoute)} onError={setFileError}
@@ -452,6 +451,5 @@ export function App({
           onChangeNodeColor={byUser(store.setNodeColor)} />}
       </section>
     </div>
-    <footer>이 화면은 팀 통합용 샘플입니다. 완전한 Mermaid 렌더러나 최종 UI가 아닙니다.</footer>
   </main>;
 }
