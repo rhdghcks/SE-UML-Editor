@@ -84,6 +84,17 @@ export function App({
   const [nodeName, setNodeName] = useState('');
   const [standard, setStandard] = useState(false);
   const [fileError, setFileError] = useState('');
+  const [importDraft, setImportDraft] = useState<string | null>(null);
+  const [importError, setImportError] = useState('');
+  const importDialog = useRef<HTMLDialogElement>(null);
+  const importFileInput = useRef<HTMLInputElement>(null);
+  const isImportOpen = importDraft !== null;
+  useLayoutEffect(() => {
+    const dialog = importDialog.current;
+    if (!isImportOpen || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isImportOpen]);
   const [savedSource, setSavedSource] = useState(() => store.getSnapshot().source);
   const dirty = snapshot.source !== savedSource;
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -124,14 +135,20 @@ export function App({
     files.reset?.();
     setSavedSource(store.getSnapshot().source);
   };
-  const openExample = (source: string) => {
-    if (!confirmDiscard()) return;
+  const openDocument = (source: string) => {
+    if (!confirmDiscard()) return false;
     edit(() => store.openSource(source));
     opened();
+    setFileError('');
+    return true;
   };
 
   const request = useRef(0);
-  const openFile = async (file: File | undefined) => {
+  const closeImport = () => {
+    request.current++;
+    setImportDraft(null);
+  };
+  const openFile = async (file: File | undefined, fromDialog = false) => {
     if (!file || !confirmDiscard()) return;
     const ticket = ++request.current;
     // 읽는 사이 사용자가 편집했으면 파일로 덮지 않는다. 백그라운드 자동 배치(revision·배치 주석 변경)는 막지 않는다.
@@ -139,15 +156,23 @@ export function App({
     try {
       const source = await files.read(file);
       if (ticket !== request.current) return;
+      const report = fromDialog ? setImportError : setFileError;
       if (edits !== userEdits.current) {
-        setFileError(EDITED_WHILE_OPENING);
+        report(EDITED_WHILE_OPENING);
         return;
       }
-      store.openSource(source);
+      edit(() => store.openSource(source));
       opened();
       setFileError('');
+      if (fromDialog) {
+        setImportError('');
+        closeImport();
+      }
     } catch (error) {
-      if (ticket === request.current) setFileError(`열 수 없는 파일이에요. ${message(error)}`);
+      if (ticket === request.current) {
+        const report = fromDialog ? setImportError : setFileError;
+        report(`열 수 없는 파일이에요. ${message(error)}`);
+      }
     }
   };
 
@@ -215,6 +240,7 @@ export function App({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest('.import-dialog')) return;
       const key = event.key.toLowerCase();
       if (key === 's') {
         event.preventDefault();
@@ -293,13 +319,37 @@ export function App({
         <p>공통 모델과 편집 흐름을 확인하는 개발용 화면</p>
       </div>
       <div className="actions">
-        <button onClick={() => openExample(CLASS_EXAMPLE)}>클래스 예제</button>
-        <button onClick={() => openExample(SEQUENCE_EXAMPLE)}>시퀀스 예제</button>
+        <button onClick={() => openDocument(CLASS_EXAMPLE)}>클래스 예제</button>
+        <button onClick={() => openDocument(SEQUENCE_EXAMPLE)}>시퀀스 예제</button>
         <button disabled={!store.canUndo()} onClick={byUser(store.undo)} title="Ctrl+Z">Undo</button>
         <button disabled={!store.canRedo()} onClick={byUser(store.redo)} title="Ctrl+Shift+Z">Redo</button>
       </div>
     </header>
     <div className="toolbar">
+      <button onClick={() => openDocument('sequenceDiagram')}>새로 만들기</button>
+      <button onClick={() => { setImportDraft(''); setImportError(''); }}>가져오기</button>
+      {importDraft !== null && <dialog ref={importDialog} className="modal import-dialog" aria-label="Mermaid 가져오기"
+        onCancel={event => { event.preventDefault(); closeImport(); }}>
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            try {
+              if (openDocument(importDraft)) closeImport();
+            } catch (error) { setImportError(message(error)); }
+          }}>
+          <h2>Mermaid 가져오기</h2>
+          <textarea aria-label="가져올 Mermaid 코드" autoFocus value={importDraft}
+            onChange={event => { request.current++; setImportDraft(event.target.value); setImportError(''); }} />
+          {importError && <p role="alert">{importError}</p>}
+          <input ref={importFileInput} hidden type="file" accept=".mmd,.txt,text/plain"
+            onChange={event => { void openFile(event.target.files?.[0], true); event.target.value = ''; }} />
+          <div className="modal-actions">
+            <button type="button" onClick={closeImport}>취소</button>
+            <button type="button" onClick={() => importFileInput.current?.click()}>파일 선택</button>
+            <button disabled={!importDraft.trim()}>코드 가져오기</button>
+          </div>
+        </form>
+      </dialog>}
       <label className="file-input">.mmd 열기<input type="file" accept=".mmd,.txt,text/plain"
         onChange={(event) => { void openFile(event.target.files?.[0]); event.target.value = ''; }} /></label>
       <button disabled={Boolean(snapshot.error)} onClick={() => void saveFile()} title="Ctrl+S">파일 저장</button>
@@ -398,7 +448,7 @@ export function App({
           onMove={byUser(store.moveNode)} onResize={byUser(store.resizeNode)}
           onRouteChange={byUser(updateRoute)} onError={setFileError}
           onInteractionStart={() => interaction.begin()}
-          snapNode={(point, id) => snap.snap(point, id, store.getSnapshot().layout)}
+          snapNode={(point, id) => snap.snapWithGuides(point, id, store.getSnapshot().layout)}
           onChangeNodeColor={byUser(store.setNodeColor)} />}
       </section>
     </div>

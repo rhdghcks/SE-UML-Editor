@@ -43,3 +43,40 @@ it('keeps manual size and color when stale metadata returns and drops removed no
   expect(readLayoutMetadata(edited.source).layout).toEqual(edited.layout);
   expect(edited.layout).not.toHaveProperty('class:B');
 });
+
+it('keeps A at (300,200) when B is added and removes B and its relation together [SPEC-3.1]', () => {
+  const store = new DiagramStore(new BasicMermaidParser(), new GridLayout(), 'classDiagram\nclass A');
+  store.moveNode('class:A', 300, 200);
+  store.updateSource('classDiagram\nA --> B');
+  const withB = store.getSnapshot();
+  expect(withB.error).toBeNull();
+  expect(withB.layout['class:B'].placement).toBe('auto');
+  expect(withB.layout['class:A']).toMatchObject({ x: 300, y: 200, placement: 'manual' });
+  expect(withB.model).toMatchObject({ relations: [{ from: 'class:A', to: 'class:B' }] });
+  store.updateSource('classDiagram\nclass A');
+  expect(store.getSnapshot().model).toMatchObject({ nodes: [{ id: 'class:A' }], relations: [] });
+  expect(store.getSnapshot().layout).toEqual({ 'class:A': withB.layout['class:A'] });
+});
+
+it('grows an automatic class on member edits but preserves a manually sized box [SPEC-2.4][SPEC-3.1]', () => {
+  const store = new DiagramStore(new BasicMermaidParser(), new GridLayout(), 'classDiagram\nclass A');
+  const id = 'class:A';
+  const before = store.getSnapshot().layout[id];
+  const updated = 'classDiagram\nA : +int id\nA : +aVeryLongMethodNameThatMustFit()';
+  store.updateSource(updated);
+  const after = store.getSnapshot().layout[id];
+  expect(after).toMatchObject({ x: before.x, y: before.y, height: 144, placement: 'auto' });
+  expect(after.width).toBeGreaterThan(before.width);
+  store.resizeNode(id, 200, 100);
+  store.updateSource(updated + '\nA : +another()');
+  expect(store.getSnapshot().layout[id]).toMatchObject({ width: 200, height: 100, placement: 'manual' });
+});
+
+it('limits automatic text growth at an existing neighbor [SPEC-2.4][SPEC-3.1]', () => {
+  const store = new DiagramStore(new BasicMermaidParser(), new GridLayout(), 'classDiagram\nclass A\nclass B');
+  const b = store.getSnapshot().layout['class:B'];
+  store.updateSource('classDiagram\nclass A\nclass B\nA : +aVeryLongMethodNameThatMustFit()');
+  const { layout } = store.getSnapshot();
+  expect(layout['class:A'].x + layout['class:A'].width).toBe(b.x);
+  expect(layout['class:B']).toEqual(b);
+});

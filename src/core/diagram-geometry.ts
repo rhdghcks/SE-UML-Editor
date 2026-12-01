@@ -4,6 +4,7 @@ import {
   getEdgeStyle_SequenceDiagram
 } from './edge-style';
 
+import { estimateTextWidth } from './canvas-text';
 import type { EdgeStyle } from './edge-style';
 import { readRoutes, readSequenceOffsets, routeKeys } from './manual-routes';
 import type { BendPoint } from './manual-routes';
@@ -57,7 +58,7 @@ export function sequenceRows(steps: SequenceStep[], depth = 0): SequenceRow[] {
           branches.flatMap(branch =>
             branch.rows.flatMap(row =>
               row.from && row.to ? [row.from, row.to] :
-                row.target === 'activation' ? [row.target] : []
+                row.target ? [row.target] : []
             )
           )
         )
@@ -75,6 +76,52 @@ export function sequenceRows(steps: SequenceStep[], depth = 0): SequenceRow[] {
 
     //시퀸스 행 해석 오류
     else throw new Error('지원하지 않는 시퀸스 행 유형입니다.');
+  });
+}
+
+/** Bounds for combined fragments follow the same flattened rows as messages and annotations. */
+export function sequenceFrames(rows: SequenceRow[], positions: number[], layout: LayoutMap, edges: CanvasEdge[]) {
+  const messages = new Map(edges.map(edge => [edge.sequence?.rowId, edge]));
+  const maxDepth = rows.reduce((depth, row) => Math.max(depth, row.depth), 0);
+  return rows.flatMap((row, start) => {
+    if (row.kind !== 'block' || !row.id.endsWith(':0')) return [];
+    const blockId = row.id.slice(0, -1);
+    const dividers: number[] = [];
+    let end = start + 1;
+    while (end < rows.length) {
+      const next = rows[end];
+      if (next.depth <= row.depth) {
+        if (next.kind !== 'block' || next.id.slice(0, next.id.lastIndexOf(':') + 1) !== blockId) break;
+        dividers.push(positions[end] - 12);
+      }
+      end++;
+    }
+    const ids = row.participants?.length ? row.participants : Object.keys(layout);
+    const centers = ids.flatMap(id => layout[id] ? [layout[id].x + layout[id].width / 2] : []);
+    if (!centers.length) return [];
+    const padding = 12 + 5 * (maxDepth - row.depth);
+    let left = Math.min(...centers), right = Math.max(...centers);
+    let top = positions[start] - 18, bottom = positions[end - 1];
+    for (let i = start + 1; i < end; i++) {
+      const edge = messages.get(rows[i].id);
+      if (!edge) continue;
+      for (const point of edge.points) {
+        left = Math.min(left, point.x);
+        right = Math.max(right, point.x);
+        top = Math.min(top, point.y - padding);
+        bottom = Math.max(bottom, point.y);
+      }
+      if (edge.label) {
+        const label = edgeLabelPosition(edge);
+        const halfWidth = estimateTextWidth(edge.label) / 2;
+        left = Math.min(left, label.x - halfWidth);
+        right = Math.max(right, label.x + halfWidth);
+        top = Math.min(top, label.y - 42 - padding);
+      }
+    }
+    const x = left - padding, y = top;
+    return [{ id: row.id, x, y, width: right + padding - x,
+      height: bottom + padding - y, dividers }];
   });
 }
 
@@ -108,7 +155,13 @@ export interface CanvasEdge {
   to: string;
   points: BendPoint[];
   style: EdgeStyle;
-  sequence?: { offsetY: number; storedOffsetY: number; minY: number };
+  sequence?: { rowId: string; offsetY: number; storedOffsetY: number; minY: number };
+}
+
+export function edgeLabelPosition(edge: CanvasEdge): BendPoint {
+  const [a, b] = edge.points;
+  return edge.points.length === 2 ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    : edge.points[Math.floor(edge.points.length / 2)];
 }
 
 export function firstSequenceRow(layout: LayoutMap): number {
@@ -266,7 +319,7 @@ export function canvasEdges(document: DiagramDocument): CanvasEdge[] {
       return [{
         key, label: row.text, from: row.from, to: row.to,
         sequence: {
-          offsetY: y - firstSequenceRow(layout) - index * 65, storedOffsetY: offsets.get(key) ?? 0,
+          rowId: row.id, offsetY: y - firstSequenceRow(layout) - index * 65, storedOffsetY: offsets.get(key) ?? 0,
           minY: index ? positions[index - 1] + 24 : sequenceContentTop(layout)
         },
         points: points,

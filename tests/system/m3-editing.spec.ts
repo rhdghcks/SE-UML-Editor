@@ -30,7 +30,13 @@ test('[ST-05] snaps nodes and unrelated edges, with a switch to disable snapping
   tag: ['@SPEC-2.1'],
 }, async ({ page }) => {
   await open(page);
-  await drag(page, { x: 400, y: 100 }, { x: 305, y: 105 });
+  const start = await screen(page, 400, 100), end = await screen(page, 305, 105);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 4 });
+  await expect(page.locator('.snap-guides line')).toHaveCount(2);
+  await page.mouse.up();
+  await expect(page.locator('.snap-guides line')).toHaveCount(0);
   await expect(node(page, 'class:B')).toHaveAttribute('x', '250');
   await expect(node(page, 'class:B')).toHaveAttribute('y', '70');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -51,7 +57,7 @@ test('[ST-19] resize, fit all text, undo and file reload preserve node adjustmen
 }, async ({ page }) => {
   // OS 저장 창은 자동화할 수 없다. 저장 창이 없는 브라우저처럼 만들어 다운로드 경로로 파일을 받는다.
   await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }));
-  await open(page, 'classDiagram\nclass A {\n+first: string\n+second: string\n+third: string\n+fourthLongAttributeName: string\n+save()\n}\nclass B');
+  await open(page, 'classDiagram\nclass A {\n+first: string\n+second: string\n+third: string\n+fourthLongAttributeName: string\n+saveWithAVeryLongMethodName()\n}\nclass B');
   await node(page, 'class:A').click();
   await expect(page.locator('[data-node-id="class:A"] text[data-content]')).toHaveCount(6);
   await drag(page, { x: 245, y: 177 }, { x: 310, y: 240 });
@@ -60,9 +66,17 @@ test('[ST-19] resize, fit all text, undo and file reload preserve node adjustmen
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(node(page, 'class:A')).toHaveAttribute('width', '190');
   await page.getByRole('button', { name: '텍스트에 맞추기' }).click();
-  await expect(node(page, 'class:A')).toHaveAttribute('height', '150');
+  await expect(node(page, 'class:A')).toHaveAttribute('height', '270');
   const width = await node(page, 'class:A').getAttribute('width');
   expect(Number(width)).toBeGreaterThan(190);
+  const inside = await page.locator('[data-node-id="class:A"]').evaluate(group => {
+    const rect = group.querySelector('rect')!.getBoundingClientRect();
+    return [...group.querySelectorAll('text')].every(text => {
+      const bounds = text.getBoundingClientRect();
+      return bounds.left >= rect.left && bounds.right <= rect.right && bounds.bottom <= rect.bottom;
+    });
+  });
+  expect(inside).toBe(true);
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: '파일 저장', exact: true }).click();
   const file = await (await downloading).path();
@@ -70,7 +84,7 @@ test('[ST-19] resize, fit all text, undo and file reload preserve node adjustmen
   await page.getByRole('button', { name: '시퀀스 예제', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles(file);
   await expect(node(page, 'class:A')).toHaveAttribute('width', width!);
-  await expect(node(page, 'class:A')).toHaveAttribute('height', '150');
+  await expect(node(page, 'class:A')).toHaveAttribute('height', '270');
 });
 
 test('[ST-17] edge dragging, bend editing, reset and undo work without moving endpoints', {

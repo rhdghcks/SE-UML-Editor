@@ -59,6 +59,8 @@ test('[ST-10] shows critical options in the team canvas and retains their syntax
   const code = 'sequenceDiagram\ncritical 결제 승인\ncritical 재고 확인\nA->>B: 요청\nend\noption 시간 초과\nB-->>A: 대기\noption 권한 거부\nB-->>A: 실패\nend';
   const editor = page.getByRole('textbox', { name: 'Mermaid 코드' });
   await editor.fill(code);
+  await expect(page.locator('.sequence-frame rect')).toHaveCount(2);
+  await expect(page.locator('.sequence-frame line')).toHaveCount(2);
   await expect(page.getByText('critical: 결제 승인')).toBeVisible();
   await expect(page.getByText('critical: 재고 확인')).toBeVisible();
   await expect(page.getByText('option: 시간 초과')).toBeVisible();
@@ -83,5 +85,94 @@ test('[ST-08] reports an inactive participant at its original line and keeps the
   await expect(page.getByText('keep', { exact: true })).toBeVisible();
   await editor.fill(normal + '\n%% comment\n\ndeactivate B');
   await expect(page.locator('.feedback.error')).toContainText('7행: 활성화되지 않은 참여자: B');
+  await expect(page.locator('.line-numbers .error-line')).toHaveText('7');
   await expect(page.getByText('keep', { exact: true })).toBeVisible();
+  await editor.fill(normal.replace('keep', 'fixed'));
+  await expect(page.locator('.line-numbers .error-line')).toHaveCount(0);
+  await expect(page.getByText('fixed', { exact: true })).toBeVisible();
+});
+
+test('[ST-31] 중간에 입력한 참여자 이름과 기존 배치 주석을 보존한다', {
+  tag: ['@SPEC-1.1', '@SPEC-3.1', '@SPEC-3.2'],
+}, async ({ page }) => {
+  await page.goto('/');
+  const code = page.getByRole('textbox', { name: 'Mermaid 코드' });
+  const meta = { version: 1, nodes: {
+    'participant:A': { x: 60, y: 70, width: 190, height: 70, color: '#ffffff', placement: 'manual' },
+  } };
+  const prefix = 'sequenceDiagram\nparticipant A\nparticipant ';
+  await code.fill(prefix + '\nA->>A: keep\n%% @se-uml-layout ' + JSON.stringify(meta));
+  await code.evaluate((el: HTMLTextAreaElement, index) => el.setSelectionRange(index, index), prefix.length);
+  await code.pressSequentially('F');
+  await expect(page.locator('[data-node-id="participant:F"]')).toBeVisible();
+  await code.pressSequentially('ed');
+  await expect(page.locator('[data-node-id="participant:Fed"]')).toBeVisible();
+  const value = await code.inputValue();
+  expect(value).toContain(prefix + 'Fed\nA->>A: keep');
+  const metadata = value.split('%% @se-uml-layout ')[1];
+  expect(JSON.parse(metadata).nodes['participant:A']).toEqual(meta.nodes['participant:A']);
+  await expect(page.locator('.feedback.error')).toHaveCount(0);
+});
+
+test('[ST-33] 클래스 멤버 구획과 관계선의 선종·마커를 구분한다', {
+  tag: ['@SPEC-1.3'],
+}, async ({ page }) => {
+  await page.goto('/');
+  const code = page.getByRole('textbox', { name: 'Mermaid 코드' });
+  const relations = [
+    ['--', null, null, false], ['-->', 'end', 'arrow', false],
+    ['<|--', 'start', 'triangle-empty', false], ['--|>', 'end', 'triangle-empty', false],
+    ['..|>', 'end', 'triangle-empty', true], ['..>', 'end', 'arrow', true],
+    ['o--', 'start', 'diamond-empty', false], ['*--', 'start', 'diamond-filled', false],
+  ] as const;
+  await code.fill(['classDiagram', 'A : +int id', 'A : +run()', ...relations.map(([op], i) => `A ${op} B${i}`)].join('\n'));
+  await expect(page.locator('[data-node-id="class:A"] .member-divider')).toHaveCount(1);
+  await expect(page.locator('[data-node-id="class:B0"] .member-divider')).toHaveCount(0);
+  for (const [i, [, side, marker, dashed]] of relations.entries()) {
+    const line = page.locator('.edge-line').nth(i);
+    expect(await line.getAttribute('stroke-dasharray')).toBe(dashed ? '6 5' : null);
+    for (const end of ['start', 'end']) {
+      const attr = await line.getAttribute('marker-' + end);
+      if (end === side) expect(attr).toMatch(new RegExp(marker + '\\)$'));
+      else expect(attr).toBeNull();
+    }
+  }
+});
+
+test('[ST-32] 클래스 중간 삽입과 한글 조합 후에도 원문과 선택 위치를 보존한다', {
+  tag: ['@SPEC-1.1', '@SPEC-3.1'],
+}, async ({ page, context }) => {
+  await page.goto('/');
+  const code = page.getByRole('textbox', { name: 'Mermaid 코드' });
+  const original = 'classDiagram\nclass AC\n%% 설명\nclass Last';
+  await code.fill(original);
+  const insert = original.indexOf('AC') + 1;
+  await code.evaluate((el: HTMLTextAreaElement, at) => el.setSelectionRange(at, at), insert);
+  await code.pressSequentially('BC');
+  await expect(page.locator('[data-node-id="class:ABCC"]')).toBeVisible();
+  const at = (await code.inputValue()).indexOf('설명');
+  await code.evaluate((el: HTMLTextAreaElement, at) => el.setSelectionRange(at, at + 2), at);
+  const cdp = await context.newCDPSession(page);
+  for (const text of ['ㅎ', '하', '한']) {
+    await cdp.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 });
+  }
+  await cdp.send('Input.insertText', { text: '한글' });
+  await expect(code).toHaveValue('classDiagram\nclass ABCC\n%% 한글\nclass Last');
+  expect(await code.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(at + 2);
+  await expect(page.locator('.feedback.error')).toHaveCount(0);
+});
+
+test('[ST-35] 클래스와 시퀀스 캔버스의 글꼴과 크기가 일치한다', {
+  tag: ['@SPEC-4.2'],
+}, async ({ page }) => {
+  await page.goto('/');
+  for (const example of ['클래스 예제', '시퀀스 예제']) {
+    await page.getByRole('button', { name: example }).click();
+    const fonts = await page.locator('.canvas-world text').evaluateAll(texts =>
+      [...new Set(texts.map(text => {
+        const style = getComputedStyle(text);
+        return style.fontSize + ' ' + style.fontFamily;
+      }))]);
+    expect(fonts).toEqual(['32px Arial, sans-serif']);
+  }
 });

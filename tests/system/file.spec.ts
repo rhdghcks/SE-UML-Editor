@@ -142,3 +142,57 @@ test('[ST-21] 저장할 때마다 덮어쓰지 않고 diagram.mmd, diagram(1).mm
   expect(first.text).toMatch(/^classDiagram\n {2}class Invoice\n%% @se-uml-layout /);
   expect(second.text).toMatch(/^classDiagram\n {2}class Invoice\n {2}class Order\n%% @se-uml-layout /);
 });
+
+test('[ST-36] 가져오기 오류와 새 문서 확인 취소는 현재 작업을 보존한다', {
+  tag: ['@SPEC-1.4', '@SPEC-1.2', '@SPEC-5.2'],
+}, async ({ page }) => {
+  const editor = page.getByRole('textbox', { name: 'Mermaid 코드', exact: true });
+  const original = await editor.inputValue();
+  await page.getByRole('button', { name: '가져오기', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const draft = dialog.getByRole('textbox');
+  await draft.pressSequentially('X');
+  await draft.press('Control+z');
+  await expect(draft).toHaveValue('');
+  await draft.fill('flowchart LR\nA --> B');
+  await dialog.getByRole('button', { name: '코드 가져오기' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(page.locator('textarea.code-input-area')).toHaveValue(original);
+  await draft.fill('classDiagram\nclass Draft');
+  const pending = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: '파일 선택' }).click();
+  const chooser = await pending;
+  await chooser.setFiles([]);
+  await expect(draft).toHaveValue('classDiagram\nclass Draft');
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'invalid.mmd', mimeType: 'text/plain', buffer: Buffer.from('invalid'),
+  });
+  await expect(dialog.getByRole('alert')).toContainText('열 수 없는 파일');
+  await expect(draft).toHaveValue('classDiagram\nclass Draft');
+  await draft.fill('classDiagram\nclass Imported');
+  await dialog.getByRole('button', { name: '코드 가져오기' }).click();
+  await expect(page.locator('[data-node-id="class:Imported"]')).toBeVisible();
+  const dirty = 'classDiagram\nclass Keep';
+  await editor.fill(dirty);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: '새로 만들기' }).click();
+  await expect(editor).toHaveValue(dirty);
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: '새로 만들기' }).click();
+  await expect(editor).toHaveValue('sequenceDiagram');
+  await expect(page.locator('g.canvas-node')).toHaveCount(0);
+  const importButton = page.getByRole('button', { name: '가져오기', exact: true });
+  await importButton.click();
+  await draft.focus();
+  await draft.press('Shift+Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null
+    || document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await importButton.click();
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'from-file.mmd', mimeType: 'text/plain', buffer: Buffer.from('classDiagram\nclass FromFile'),
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-node-id="class:FromFile"]')).toBeVisible();
+});
