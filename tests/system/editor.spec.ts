@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('[TC-CODE-1.1-01] 편집, GUI 색상, Undo, 공식 SVG 미리보기', {
+test('[ST-07] 편집, GUI 색상, Undo, 공식 SVG 미리보기', {
   tag: ['@SPEC-1.1', '@SPEC-1.3', '@SPEC-4.1', '@SPEC-5.3'],
 }, async ({ page }) => {
   await page.goto('/');
@@ -32,7 +32,7 @@ test('[TC-CODE-1.1-01] 편집, GUI 색상, Undo, 공식 SVG 미리보기', {
   await expect(page.getByRole('img', { name: 'Mermaid 자동 배치 결과' })).toBeVisible();
 });
 
-test('[TC-CODE-1.3-01] Mermaid adapter updates the team canvas and reports unsupported syntax with its source line', {
+test('[ST-09] Mermaid adapter updates the team canvas and reports unsupported syntax with its source line', {
   tag: ['@SPEC-1.3', '@SPEC-1.2'],
 }, async ({ page }) => {
   await page.goto('/');
@@ -52,7 +52,7 @@ test('[TC-CODE-1.3-01] Mermaid adapter updates the team canvas and reports unsup
   await expect(page.getByText('응답', { exact: true })).toBeVisible();
 });
 
-test('[TC-CODE-1.3-02] shows critical options in the team canvas and retains their syntax in the official preview', {
+test('[ST-10] shows critical options in the team canvas and retains their syntax in the official preview', {
   tag: ['@SPEC-1.3'],
 }, async ({ page }) => {
   await page.goto('/');
@@ -75,7 +75,7 @@ test('[TC-CODE-1.3-02] shows critical options in the team canvas and retains the
   await expect.poll(svgSource).toContain('취소');
 });
 
-test('[TC-CODE-1.2-01] reports an inactive participant at its original line and keeps the previous canvas', {
+test('[ST-08] reports an inactive participant at its original line and keeps the previous canvas', {
   tag: ['@SPEC-1.2'],
 }, async ({ page }) => {
   await page.goto('/');
@@ -92,7 +92,7 @@ test('[TC-CODE-1.2-01] reports an inactive participant at its original line and 
   await expect(page.getByText('fixed', { exact: true })).toBeVisible();
 });
 
-test('[TC-CODE-1.1-02] 중간에 입력한 참여자 이름과 기존 배치 주석을 보존한다', {
+test('[ST-31] 중간에 입력한 참여자 이름과 기존 배치 주석을 보존한다', {
   tag: ['@SPEC-1.1', '@SPEC-3.1', '@SPEC-3.2'],
 }, async ({ page }) => {
   await page.goto('/');
@@ -114,7 +114,7 @@ test('[TC-CODE-1.1-02] 중간에 입력한 참여자 이름과 기존 배치 주
   await expect(page.locator('.feedback.error')).toHaveCount(0);
 });
 
-test('[TC-CODE-1.3-03] 클래스 멤버 구획과 관계선의 선종·마커를 구분한다', {
+test('[ST-33] 클래스 멤버 구획과 관계선의 선종·마커를 구분한다', {
   tag: ['@SPEC-1.3'],
 }, async ({ page }) => {
   await page.goto('/');
@@ -139,7 +139,7 @@ test('[TC-CODE-1.3-03] 클래스 멤버 구획과 관계선의 선종·마커를
   }
 });
 
-test('[TC-CODE-1.1-03] 클래스 중간 삽입과 한글 조합 후에도 원문과 선택 위치를 보존한다', {
+test('[ST-32] 클래스 중간 삽입과 한글 조합 후에도 원문과 선택 위치를 보존한다', {
   tag: ['@SPEC-1.1', '@SPEC-3.1'],
 }, async ({ page, context }) => {
   await page.goto('/');
@@ -162,7 +162,7 @@ test('[TC-CODE-1.1-03] 클래스 중간 삽입과 한글 조합 후에도 원문
   await expect(page.locator('.feedback.error')).toHaveCount(0);
 });
 
-test('[TC-STYLE-4.2-01] 클래스와 시퀀스 캔버스의 글꼴과 크기가 일치한다', {
+test('[ST-35] 클래스와 시퀀스 캔버스의 글꼴과 크기가 일치한다', {
   tag: ['@SPEC-4.2'],
 }, async ({ page }) => {
   await page.goto('/');

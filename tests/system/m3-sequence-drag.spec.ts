@@ -39,7 +39,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up();
 }
 
-test('[TC-CANVAS-2.2-01] 시퀀스 화살표는 생명선에 붙어 수직 이동하고 설명·Undo·코드 편집·저장 복원에 연동된다', {
+test('[ST-29] 시퀀스 화살표는 생명선에 붙어 수직 이동하고 설명·Undo·코드 편집·저장 복원에 연동된다', {
   tag: ['@SPEC-2.2', '@SPEC-1.3', '@SPEC-5.3', '@SPEC-5.2', '@SPEC-3.1'],
 }, async ({ page }) => {
   await open(page);
@@ -73,7 +73,7 @@ test('[TC-CANVAS-2.2-01] 시퀀스 화살표는 생명선에 붙어 수직 이�
   await expect(page.getByText('activate: Server', { exact: true })).toHaveAttribute('y', '324');
 });
 
-test('[TC-CANVAS-2.2-02] 확대·화면 이동 후 수직 드래그와 꺾임점 편집·초기화·취소를 구분한다', {
+test('[ST-30] 확대·화면 이동 후 수직 드래그와 꺾임점 편집·초기화·취소를 구분한다', {
   tag: ['@SPEC-2.2', '@SPEC-2.3', '@SPEC-2.5', '@SPEC-5.3'],
 }, async ({ page }) => {
   await open(page);

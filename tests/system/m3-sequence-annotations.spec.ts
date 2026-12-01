@@ -32,7 +32,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up();
 }
 
-test('[TC-CANVAS-2.1-04] 참여자 순서를 바꿔도 모든 설명이 같은 왼쪽 열에 정렬되고 저장·복원된다', {
+test('[ST-28] 참여자 순서를 바꿔도 모든 설명이 같은 왼쪽 열에 정렬되고 저장·복원된다', {
   tag: ['@SPEC-2.1', '@SPEC-1.3', '@SPEC-5.3', '@SPEC-5.2'],
 }, async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }));
@@ -102,7 +102,7 @@ test('[TC-CANVAS-2.1-04] 참여자 순서를 바꿔도 모든 설명이 같은 �
   await expectOutsideLifelines();
 });
 
-test('[TC-CODE-1.3-04] 프레임이 자기 메시지의 경로와 긴 라벨을 감싼다', {
+test('[ST-34] 프레임이 자기 메시지의 경로와 긴 라벨을 감싼다', {
   tag: ['@SPEC-1.3'],
 }, async ({ page }) => {
   await page.goto('/');

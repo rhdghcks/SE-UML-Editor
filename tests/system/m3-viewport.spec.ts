@@ -41,7 +41,7 @@ async function expectWholeDiagram(page: Page) {
   expect(Math.abs((drawing.top + drawing.bottom - frame.top - frame.bottom) / 2)).toBeLessThan(2);
 }
 
-test('[TC-CANVAS-2.5-01] 휠 확대는 커서를 기준으로 하며 화면 이동은 문서와 페이지 스크롤을 바꾸지 않는다', { tag: ['@SPEC-2.5'] }, async ({ page }) => {
+test('[ST-23] 휠 확대는 커서를 기준으로 하며 화면 이동은 문서와 페이지 스크롤을 바꾸지 않는다', { tag: ['@SPEC-2.5'] }, async ({ page }) => {
   await open(page);
   const point = await screen(page, 300, 200);
   const cursor = { x: Math.round(point.x), y: Math.round(point.y) };
@@ -68,7 +68,7 @@ test('[TC-CANVAS-2.5-01] 휠 확대는 커서를 기준으로 하며 화면 이�
   await expect(page.locator('[data-node-id="class:A"] .node-box')).toHaveAttribute('x', '60');
 });
 
-test('[TC-CANVAS-2.5-02] 확대·이동 후에도 노드 이동과 선 더블클릭 좌표가 맞는다', { tag: ['@SPEC-2.5', '@SPEC-2.1', '@SPEC-2.3', '@SPEC-5.3'] }, async ({ page }) => {
+test('[ST-24] 확대·이동 후에도 노드 이동과 선 더블클릭 좌표가 맞는다', { tag: ['@SPEC-2.5', '@SPEC-2.1', '@SPEC-2.3', '@SPEC-5.3'] }, async ({ page }) => {
   await open(page);
   await page.getByRole('checkbox', { name: '노드·간선 스냅' }).uncheck();
   await page.getByRole('button', { name: '캔버스 확대', exact: true }).click();
@@ -90,7 +90,7 @@ test('[TC-CANVAS-2.5-02] 확대·이동 후에도 노드 이동과 선 더블클
   await expect.poll(async () => Number(await page.locator('.bend-handle').getAttribute('cy'))).toBeCloseTo(126, 2);
 });
 
-test('[TC-CANVAS-2.5-03] 보기 초기화는 배율·위치를 복구하고 Escape는 화면 이동을 취소한다', { tag: ['@SPEC-2.5'] }, async ({ page }) => {
+test('[ST-25] 보기 초기화는 배율·위치를 복구하고 Escape는 화면 이동을 취소한다', { tag: ['@SPEC-2.5'] }, async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: '캔버스 확대', exact: true }).click();
   await expect(page.getByLabel('캔버스 배율')).toHaveText('120%');
@@ -107,10 +107,10 @@ test('[TC-CANVAS-2.5-03] 보기 초기화는 배율·위치를 복구하고 Esca
 });
 
 for (const [id, kind, code] of [
-  ['04', '클래스', `classDiagram\nA --> B : ${'long relation label '.repeat(24)}`],
-  ['05', '시퀀스', `sequenceDiagram\ncritical ${'long block title '.repeat(24)}\nA->>B: request\noption retry\nB-->>A: response\nend`],
+  ['ST-26', '클래스', `classDiagram\nA --> B : ${'long relation label '.repeat(24)}`],
+  ['ST-27', '시퀀스', `sequenceDiagram\ncritical ${'long block title '.repeat(24)}\nA->>B: request\noption retry\nB-->>A: response\nend`],
 ]) {
-  test(`[TC-CANVAS-2.5-${id}] ${kind}의 긴 라벨까지 보기 초기화로 캔버스 안에 표시한다`, {
+  test(`[${id}] ${kind}의 긴 라벨까지 보기 초기화로 캔버스 안에 표시한다`, {
     tag: ['@SPEC-2.5'],
   }, async ({ page }) => {
     await open(page);
