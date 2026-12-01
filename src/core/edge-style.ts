@@ -2,7 +2,7 @@ import type { ClassConnector, MessageArrow } from './types';
 
 export interface EdgeStyle {
   type: 'line' | 'dashed';
-  marker: 'arrow' | 'triangle' | 'diamond' | 'none';
+  marker: 'arrow' | 'triangle' | 'diamond' | 'cross' | 'none';
   markerFill: boolean;
   markerPosition: 'start' | 'end';
 }
@@ -66,6 +66,14 @@ export function getEdgeStyle_SequenceDiagram(
   connector: MessageArrow
 ): EdgeStyle {
   switch (connector) {
+    case '-)':
+      return { type: 'line', marker: 'arrow', markerFill: false, markerPosition: 'end' };
+    case '--)':
+      return { type: 'dashed', marker: 'arrow', markerFill: false, markerPosition: 'end' };
+    case '-x':
+      return { type: 'line', marker: 'cross', markerFill: false, markerPosition: 'end' };
+    case '--x':
+      return { type: 'dashed', marker: 'cross', markerFill: false, markerPosition: 'end' };
     case '->>':
       return {
         type: 'line', marker: 'triangle',
