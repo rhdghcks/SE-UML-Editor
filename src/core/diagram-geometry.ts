@@ -8,6 +8,7 @@ import { estimateTextWidth } from './canvas-text';
 import type { EdgeStyle } from './edge-style';
 import { readRoutes, readSequenceOffsets, readRouteAnchors, routeKeys } from './manual-routes';
 import type { BendPoint, BoxAnchor, RouteAnchors } from './manual-routes';
+import { automaticRoute, automaticLabelPosition } from './automatic-route';
 
 
 export interface SequenceRow {
@@ -157,10 +158,12 @@ export interface CanvasEdge {
   style: EdgeStyle;
   connector?: ClassConnector | MessageArrow;
   anchors?: RouteAnchors;
+  automatic?: boolean;
   sequence?: { rowId: string; offsetY: number; storedOffsetY: number; minY: number };
 }
 
 export function edgeLabelPosition(edge: CanvasEdge): BendPoint {
+  if (edge.automatic) return automaticLabelPosition(edge.points);
   const [a, b] = edge.points;
   return edge.points.length === 2 ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
     : edge.points[Math.floor(edge.points.length / 2)];
@@ -288,13 +291,14 @@ export function canvasEdges(document: DiagramDocument): CanvasEdge[] {
         b.width, b.height
       );
 
+      const automatic = !hasRoute && edge.from !== edge.to;
+      const points = automatic ? automaticRoute(startPoint, endPoint, a, b,
+        Object.entries(layout).filter(([id]) => id !== edge.from && id !== edge.to).map(([, box]) => box), edge.label)
+        : [startPoint, ...routePoints, endPoint];
+
       return [{
         key: keys[index], label: edge.label, from: edge.from, to: edge.to,
-        points: [
-          startPoint,
-          ...(routePoints ?? []),
-          endPoint
-        ],
+        points, automatic: automatic && points.length > 2,
         connector: edge.connector, anchors: pinned,
         style: getEdgeStyle_ClassDiagram(edge.connector)
       }];
