@@ -54,7 +54,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   const world = useRef<SVGGElement>(null);
   const canvasId = useId().replace(/:/g, '');
   const gesture = useRef<Gesture | null>(null);
-  const lastEdgeDrag = useRef<{ key: string; time: number } | null>(null);
+  const lastEdgeDrag = useRef<{ key: string; time: number; clicks: number } | null>(null);
   const pan = useRef<PanGesture | null>(null);
   const [panning, setPanning] = useState(false);
   const [viewport, setViewport] = useState<CanvasViewport>({ x: 0, y: 0, scale: 1 });
@@ -281,11 +281,16 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
       if (disabled || current.document !== document) return;
       safely(() => {
         const point = svgPoint(event.clientX, event.clientY);
-        if (!point || (!current.moved && (current.kind === 'edge' && current.edge?.sequence
-          ? Math.abs(point.y - current.start.y) : Math.hypot(point.x - current.start.x, point.y - current.start.y)) <= 0.5)) return;
+        if (!point) return;
+        if (!current.moved && (current.kind === 'edge' && current.edge?.sequence
+          ? Math.abs(point.y - current.start.y) : Math.hypot(point.x - current.start.x, point.y - current.start.y)) <= 0.5) {
+          const last = lastEdgeDrag.current;
+          if (current.kind === 'edge' && last?.key === current.id) last.clicks++;
+          return;
+        }
         const result = calculate(current, point);
         if (result.kind === 'route') {
-          lastEdgeDrag.current = { key: result.key, time: performance.now() };
+          lastEdgeDrag.current = { key: result.key, time: performance.now(), clicks: 0 };
           if (result.offsetY === undefined && result.anchors === undefined && JSON.stringify(result.points) === JSON.stringify(current.edge?.points.slice(1, -1))) return;
           onRouteChange(result.key, result.points, result.offsetY, result.anchors);
         }
@@ -474,7 +479,8 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
       event.stopPropagation();
       // Browsers may emit a double-click after a drag plus a click. Never insert another bend in that gesture.
       const last = lastEdgeDrag.current;
-      if (last?.key === edge.key && performance.now() - last.time < 450) return;
+      if (event.detail > 0 && last?.key === edge.key && last.clicks < 2 && performance.now() - last.time < 450) return;
+      lastEdgeDrag.current = null;
       const point = svgPoint(event.clientX, event.clientY);
       if (point) addBend(edge, point);
     };
