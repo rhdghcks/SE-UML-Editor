@@ -35,6 +35,10 @@ describe('App ↔ DiagramStore ↔ 어댑터 통합', () => {
   it('객체 추가 명령이 코드와 캔버스에 함께 반영되고 Undo로 되돌아간다 [SPEC-3.2][SPEC-5.3]', async () => {
     const { user, source, canvasNames } = await setup();
     const before = source.value;
+    expect(screen.getByRole('heading', { name: 'UML Editor' })).toBeInTheDocument();
+    expect(screen.getByText('편집 캔버스', { selector: '.panel-heading' })).toBeInTheDocument();
+    expect(screen.queryByText(/개발용 화면|개발용 미리보기|팀 통합용 샘플|최종 UI가 아닙니다/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('document-status')).not.toHaveTextContent(/revision/);
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
 
     await user.type(screen.getByRole('textbox', { name: '새 객체 이름' }), 'Invoice');
@@ -544,7 +548,7 @@ describe('파일 열기 [SPEC-5.2]', () => {
       read: () => new Promise<string>(resolve => { finish = resolve; }),
     });
     await waitFor(() => expect(layoutGate.waiting.length).toBeGreaterThan(0));
-    const revision = () => screen.getByText(/^revision \d+/).textContent;
+    const revision = () => screen.getByTestId('document-status').getAttribute('data-revision');
     const before = revision();
     fireEvent.change(fileInput, { target: { files: [file('ignored')] } });
     await waitFor(() => expect(manager.read).toHaveBeenCalledTimes(1));
