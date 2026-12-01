@@ -196,3 +196,91 @@ test('[ST-36] 가져오기 오류와 새 문서 확인 취소는 현재 작업�
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-node-id="class:FromFile"]')).toBeVisible();
 });
+
+/** Use world coordinates rather than the root viewBox, including pan and zoom. */
+async function worldPoint(page: Page, x: number, y: number) {
+  return page.locator('g.canvas-world').evaluate((world: SVGGElement, p) => {
+    const matrix = world.getScreenCTM();
+    if (!matrix) throw new Error('Missing world transform');
+    const result = new DOMPoint(p.x, p.y).matrixTransform(matrix);
+    return { x: result.x, y: result.y };
+  }, { x, y });
+}
+async function dragWorld(page: Page, from: [number, number], to: [number, number]) {
+  const a = await worldPoint(page, ...from), b = await worldPoint(page, ...to);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 6 });
+  await page.mouse.up();
+}
+const edgeFixture = 'classDiagram\nA --> B : relationship\n%% @se-uml-layout ' + JSON.stringify({
+  version: 1, nodes: {
+    'class:A': { x: 60, y: 70, width: 190, height: 112, color: '#ffffff', placement: 'manual' },
+    'class:B': { x: 350, y: 70, width: 190, height: 112, color: '#ffffff', placement: 'manual' },
+  },
+});
+
+test('dragging a straight labelled class edge creates only one bend at the grabbed position', async ({ page }) => {
+  const source = page.getByRole('textbox', { name: 'Mermaid 코드' });
+  await source.fill(edgeFixture);
+  await expect(page.locator('.edge-line')).toHaveAttribute('points', '250,126 350,126');
+  await dragWorld(page, [275, 126], [275, 215]);
+  await expect(page.locator('.bend-handle')).toHaveCount(1);
+  const line = page.locator('.edge-line');
+  await expect(line).toHaveAttribute('points', /275,215/);
+  await dragWorld(page, [275, 215], [290, 245]);
+  await expect(page.locator('.bend-handle')).toHaveCount(1);
+  await expect(line).toHaveAttribute('points', /290,245/);
+  const points = await line.getAttribute('points');
+  expect(points?.split(' ')).toHaveLength(3);
+  await source.press('ControlOrMeta+z');
+  await expect(line).toHaveAttribute('points', /275,215/);
+  await source.press('ControlOrMeta+z');
+  await expect(line).toHaveAttribute('points', '250,126 350,126');
+});
+
+test('class endpoints can be moved independently and survive save, reload and undo', async ({ page }) => {
+  const source = page.getByRole('textbox', { name: 'Mermaid 코드' });
+  await source.fill(edgeFixture);
+  const line = page.locator('.edge-line');
+  await expect(line).toHaveAttribute('points', '250,126 350,126');
+  const middle = await worldPoint(page, 300, 126);
+  await page.mouse.click(middle.x, middle.y);
+  await expect(page.locator('.endpoint-handle')).toHaveCount(2);
+  await dragWorld(page, [250,126], [155,70]);
+  await expect(line).toHaveAttribute('points', '155,70 350,126');
+  await dragWorld(page, [350,126], [445,182]);
+  await expect(line).toHaveAttribute('points', '155,70 445,182');
+  await expect(page.locator('.bend-handle')).toHaveCount(0);
+  await source.press('ControlOrMeta+z');
+  await expect(line).toHaveAttribute('points', '155,70 350,126');
+  await source.press('ControlOrMeta+Shift+z');
+  await expect(line).toHaveAttribute('points', '155,70 445,182');
+  const downloading = page.waitForEvent('download');
+  await source.press('ControlOrMeta+s');
+  const path = await (await downloading).path();
+  if (!path) throw new Error('Missing saved file');
+  expect(await readFile(path, 'utf8')).toContain('"anchors"');
+  await page.getByRole('button', { name: '시퀀스 예제' }).click();
+  await page.locator('input[type=file]').setInputFiles(path);
+  await expect(line).toHaveAttribute('points', '155,70 445,182');
+});
+
+test('sequence messages render distinct synchronous, dashed, asynchronous and cross markers', async ({ page }) => {
+  const source = page.getByRole('textbox', { name: 'Mermaid 코드' });
+  await source.fill('sequenceDiagram\nparticipant A\nparticipant B\nA->>B: sync\nB-->>A: response\nA-)B: async\nB--)A: async reply\nA-xB: failure\nB--xA: failed reply\nA->B: plain\nB-->A: dashed plain');
+  await expect(page.locator('.feedback')).toHaveText('문법 오류 없음');
+  const lines = page.locator('.edge-line');
+  await expect(lines).toHaveCount(8);
+  const styles = await lines.evaluateAll(items => items.map(line => ({
+    marker: line.getAttribute('marker-end'), dash: line.getAttribute('stroke-dasharray'),
+  })));
+  expect(styles[0].marker).toContain('triangle-filled');
+  expect(styles[1].dash).toBe('6 5');
+  expect(styles[2].marker).toMatch(/-arrow\)$/);
+  expect(styles[3].dash).toBe('6 5');
+  expect(styles[4].marker).toContain('-cross');
+  expect(styles[5].dash).toBe('6 5');
+  expect(styles[6].marker).toBeNull();
+  expect(styles[7].dash).toBe('6 5');
+});
