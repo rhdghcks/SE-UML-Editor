@@ -129,23 +129,17 @@ describe('DiagramCanvas ↔ DiagramStore 포인터 편집 [SPEC-2.1]', () => {
 describe('DiagramCanvas 간선 편집 [SPEC-2.3]', () => {
   const handles = (container: HTMLElement) => container.querySelectorAll('.bend-handle');
 
-  it('직선 드래그와 라벨 더블클릭은 점을 만들지 않고 선 더블클릭으로만 추가한다 [SPEC-2.2][SPEC-3.2]', () => {
+  it('직선 드래그는 잡은 위치에만 하나의 점을 만들고 라벨 더블클릭은 추가하지 않는다 [SPEC-2.2][SPEC-3.2]', () => {
     const { store, view, drag, routes, at } = setup(classSource('classDiagram\nA --> B : relation'));
     const before = store.getSnapshot().layout;
-    drag(edgeOf(view.container), [300, 126], [300, 206]);
+    drag(edgeOf(view.container), [275, 126], [275, 206]);
     fireEvent.doubleClick(view.container.querySelector('.canvas-edge text')!, at(300, 116));
-    expect(routes().size).toBe(0);
-    expect(handles(view.container)).toHaveLength(0);
-    expect(screen.queryByRole('button', { name: '꺾임점 추가' })).toBeNull();
-    fireEvent.doubleClick(edgeOf(view.container), at(280, 126));
-    fireEvent.doubleClick(edgeOf(view.container), at(320, 126));
-    drag(edgeOf(view.container), [300, 126], [300, 206]);
-
-    const [[, points]] = [...routes()];
-    expect(points).toHaveLength(2);
-    expect(points.every(point => point.y > 126)).toBe(true);
+    expect([...routes().values()][0]).toEqual([{ x: 275, y: 206 }]);
+    expect(handles(view.container)).toHaveLength(1);
+    drag(handles(view.container)[0], [275, 206], [290, 226]);
+    expect([...routes().values()][0]).toEqual([{ x: 290, y: 226 }]);
     expect(store.getSnapshot().layout).toEqual(before);
-    expect(handles(view.container)).toHaveLength(2);
+    expect(handles(view.container)).toHaveLength(1);
   });
 
   it('꺾임점 이동·삭제·선 더블클릭 추가·초기화가 경로에 반영된다', () => {
@@ -167,11 +161,12 @@ describe('DiagramCanvas 간선 편집 [SPEC-2.3]', () => {
     fireEvent.doubleClick(edgeOf(view.container), at(300, 126));
     expect([...routes().values()][0]).toHaveLength(2);
 
+    // The same position cannot create a second coincident handle.
     fireEvent.doubleClick(edgeOf(view.container), at(300, 126));
-    expect([...routes().values()][0]).toHaveLength(3);
+    expect([...routes().values()][0]).toHaveLength(2);
 
     fireEvent.keyDown(svg, { key: 'Delete' });
-    expect([...routes().values()][0]).toHaveLength(2);
+    expect([...routes().values()][0]).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: '경로 초기화' }));
     // 초기화는 주석을 지우지 않고 꺾임점 없는 경로로 저장한다.
