@@ -220,7 +220,7 @@ const edgeFixture = 'classDiagram\nA --> B : relationship\n%% @se-uml-layout ' +
   },
 });
 
-test('dragging a straight labelled class edge creates only one bend at the grabbed position', async ({ page }) => {
+test('dragging a straight labelled class edge creates only one bend at the grabbed position', { tag: ['@SPEC-2.2', '@SPEC-2.3', '@SPEC-5.3'] }, async ({ page }) => {
   const source = page.getByRole('textbox', { name: 'Mermaid 코드' });
   await source.fill(edgeFixture);
   await expect(page.locator('.edge-line')).toHaveAttribute('points', '250,126 350,126');
@@ -244,7 +244,7 @@ test('dragging a straight labelled class edge creates only one bend at the grabb
   await expect(line).toHaveAttribute('points', '250,126 350,126');
 });
 
-test('class endpoints can be moved independently and survive save, reload and undo', async ({ page }) => {
+test('class endpoints can be moved independently and survive save, reload and undo', { tag: ['@SPEC-2.3', '@SPEC-5.2', '@SPEC-5.3'] }, async ({ page }) => {
   const source = page.getByRole('textbox', { name: 'Mermaid 코드' });
   await source.fill(edgeFixture);
   const line = page.locator('.edge-line');
@@ -278,7 +278,7 @@ test('class endpoints can be moved independently and survive save, reload and un
   await expect.poll(coordinates).toEqual(second);
 });
 
-test('sequence messages render distinct synchronous, dashed, asynchronous and cross markers', async ({ page }) => {
+test('sequence messages render distinct synchronous, dashed, asynchronous and cross markers', { tag: ['@SPEC-1.3'] }, async ({ page }) => {
   const source = page.getByRole('textbox', { name: 'Mermaid 코드' });
   await source.fill('sequenceDiagram\nparticipant A\nparticipant B\nA->>B: sync\nB-->>A: response\nA-)B: async\nB--)A: async reply\nA-xB: failure\nB--xA: failed reply\nA->B: plain\nB-->A: dashed plain');
   await expect(page.locator('.feedback')).toHaveText('문법 오류 없음');
