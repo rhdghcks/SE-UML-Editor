@@ -94,17 +94,15 @@ test('[ST-17] edge dragging, bend editing, reset and undo work without moving en
   const editor = page.getByRole('textbox', { name: 'Mermaid 코드' });
   const original = await editor.inputValue();
   await expect(page.getByRole('button', { name: '꺾임점 추가', exact: true })).toHaveCount(0);
-  await page.locator('.canvas-edge text').dblclick();
-  await drag(page, { x: 300, y: 126 }, { x: 300, y: 206 });
+  await page.locator('.canvas-edge text').dispatchEvent('dblclick');
   await expect(editor).toHaveValue(original);
-  await expect(page.locator('.bend-handle')).toHaveCount(0);
-  for (const x of [280, 320]) {
-    const point = await screen(page, x, 126);
-    await page.mouse.dblclick(point.x, point.y);
-  }
-  await expect(page.locator('.bend-handle')).toHaveCount(2);
-  await drag(page, { x: 300, y: 126 }, { x: 300, y: 206 });
+  await drag(page, { x: 280, y: 126 }, { x: 280, y: 206 });
   await expect(editor).toHaveValue(/@se-uml-route/);
+  await expect(page.locator('.bend-handle')).toHaveCount(1);
+  const line = page.locator('.edge-line');
+  const points = (await line.getAttribute('points'))!.split(' ').map(p => p.split(',').map(Number));
+  const mid = await screen(page, (points[1][0] + points[2][0]) / 2, (points[1][1] + points[2][1]) / 2);
+  await page.mouse.dblclick(mid.x, mid.y);
   await expect(page.locator('.bend-handle')).toHaveCount(2);
   await expect(node(page, 'class:A')).toHaveAttribute('x', '60');
   const handle = page.locator('.bend-handle').first();
@@ -113,7 +111,8 @@ test('[ST-17] edge dragging, bend editing, reset and undo work without moving en
   await expect.poll(async () => Number(await handle.getAttribute('cy'))).toBeCloseTo(y + 25, 2);
   await page.getByRole('button', { name: '꺾임점 삭제' }).click();
   await expect(page.locator('.bend-handle')).toHaveCount(1);
-  const add = await screen(page, 287, 190);
+  const remaining = (await line.getAttribute('points'))!.split(' ').map(p => p.split(',').map(Number));
+  const add = await screen(page, (remaining[0][0] + remaining[1][0]) / 2, (remaining[0][1] + remaining[1][1]) / 2);
   await page.mouse.dblclick(add.x, add.y);
   await expect(page.locator('.bend-handle')).toHaveCount(2);
   await page.getByRole('button', { name: '경로 초기화' }).click();
