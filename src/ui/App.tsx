@@ -426,6 +426,23 @@ export function App({
             ref={textareaRef}
             spellCheck="false"
             value={snapshot.source}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+                  event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+              const textarea = event.currentTarget;
+              const { value, selectionStart: start, selectionEnd: end } = textarea;
+              const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+              const indent = value.slice(lineStart, start).match(/^[\t ]*/)?.[0] ?? '';
+              if (!indent) return;
+              event.preventDefault();
+              const insertion = '\n' + indent;
+              const caret = start + insertion.length;
+              selectionRef.current = { start: caret, end: caret, direction: 'none' };
+              // A newline and its indentation form one undo step, separate from surrounding typing.
+              typing.current.lastInput = -Infinity;
+              editCode(value.slice(0, start) + insertion + value.slice(end));
+              typing.current.lastInput = -Infinity;
+            }}
             onBlur={() => {
               typing.current.lastInput = -Infinity;
               selectionRef.current = null;
