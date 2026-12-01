@@ -1,7 +1,6 @@
 name: Deploy to GitHub Pages
 on:
-  push:
-    branches: [main]
+  # 로컬 실행이 기본 배포 방식이다. Pages 설정을 완료한 경우에만 수동 실행한다.
   workflow_dispatch:
 permissions:
   contents: read
