@@ -4,13 +4,13 @@
 
 ## 환경과 디렉터리
 
-Node.js 22.12 이상(22 LTS 권장)에서 아래 명령을 실행한다. 공통 기반 PR 병합 전에는 feat/shared-ts-core를 체크아웃한다.
+Node.js 22.12 이상(22 LTS 권장)에서 검증된 main을 실행한다. v1.0.0 이후는 [유지보수 정책](RELEASE_BASELINE.md)을 따른다.
 
 ```sh
 git clone https://github.com/rhdghcks/SE-UML-Editor.git
 cd SE-UML-Editor
-git switch feat/shared-ts-core
-npm install
+git switch main
+npm ci
 npm run dev
 ```
 
@@ -20,9 +20,9 @@ npm run dev
 | src/core/diagram-store.ts, validation.ts | 편집 명령, 참조·배치 검증, 구독과 이력 |
 | src/core/layout-metadata.ts | 배치 주석 v1 읽기·쓰기 |
 | src/adapters/basic-mermaid-*.ts | 제한된 Mermaid 문법의 파싱·직렬화 |
-| src/adapters/grid-layout.ts | 새 객체 배치 |
+| src/adapters/grid-layout.ts, elk-layout.ts | 기본 배치와 신규 클래스 비동기 배치 |
 | src/adapters/mermaid-renderer.ts, local-file-manager.ts | 공식 SVG 생성, 브라우저 파일 입출력 |
-| src/adapters/canvas-svg-renderer.ts, svg-image-exporter.ts, download-blob.ts | 편집 캔버스 SVG 생성, PNG·JPEG 래스터화, 이미지 다운로드 |
+| src/adapters/canvas-svg-renderer.ts, svg-image-exporter.ts, grayscale-image.ts, download-blob.ts | 편집 캔버스 SVG 생성, PNG·JPEG 래스터화, 흑백 변환, 이미지 다운로드 |
 | src/ui/App.tsx | 어댑터 조립, 파일 요청, 코드 입력, 툴바 |
 | src/ui/DiagramCanvas.tsx, MermaidPreview.tsx | 편집 SVG 포인터 처리, 공식 렌더러 결과 표시 |
 | tests/unit/, tests/integration/ | Vitest 단위 테스트, 모듈 연결·UI 통합 테스트(Testing Library) |
@@ -42,7 +42,7 @@ npm run dev
 | IDiagramStore | getSnapshot, subscribe, canUndo, canRedo, getPersistedSource | 동일 리비전은 동일 스냅샷 참조. 구독 해제 함수를 반환한다. |
 | IDiagramEditor | openSource/updateSource/addNode/moveNode/resizeNode/setNodeColor/undo/redo → void | 명령 하나당 성공 상태 한 번. DiagramStore 한 인스턴스가 읽기와 쓰기 계약을 구현한다. |
 | IFileManager | read(Blob) → Promise<string>, write(source) → Promise<void> | 열 파일 선택은 UI 소유. LocalFileManager의 write는 저장할 때마다 OS 저장 창을 띄우고 새 파일로 저장한다. 이전에 저장한 파일을 덮어쓰지 않는다. 이름은 diagram.mmd, diagram(1).mmd, diagram(2).mmd … 순서로 제안하고, 번호는 실행 중 저장에 성공한 횟수다(다른 문서를 열어도 처음으로 돌아가지 않는다). 저장 창이 없는 브라우저에서는 같은 이름으로 다운로드를 요청하며 요청이 성공이다. 사용자가 저장 창을 닫으면 AbortError로 reject하고 UI는 오류로 표시하지 않는다. 저장 창을 닫거나 쓰기에 실패하면 번호를 올리지 않는다. 다른 문서를 열면 UI가 선택적 reset()을 부른다(LocalFileManager는 쓰지 않는다). 저장 중에 들어온 저장 요청은 UI가 무시한다. |
-| IImageExporter | export(document, 'png' 또는 'jpeg') → Promise<Blob> | SvgImageExporter가 IRenderer<string>(CanvasSvgRenderer)의 SVG를 canvas에 2배로 그린다. JPEG는 흰 배경. 크기 0·로드 실패·toBlob 실패는 reject. 파일 저장은 UI가 saveBlob으로 한다. saveBlob은 저장 창을 먼저 띄운 뒤 이미지를 만든다(사용자 활성화 만료 방지). |
+| IImageExporter | export(document, 'png' 또는 'jpeg') → Promise<Blob> | SvgImageExporter가 IRenderer<string>(CanvasSvgRenderer)의 SVG를 canvas에 2배로 그린다. JPEG는 흰 배경. 크기 0·로드 실패·toBlob 실패는 reject. 흑백 선택 시 App이 grayscaleBlob을 적용한다. 파일 저장은 UI가 saveBlob으로 한다. saveBlob은 저장 창을 먼저 띄운 뒤 이미지를 만든다(사용자 활성화 만료 방지). |
 | ISnapStrategy | snap(point, id, layout) → LayoutChange | 동기 좌표 변환. Store 생성자의 선택적 네 번째 인수다. |
 
 ## 타입과 구현 예제
@@ -84,7 +84,7 @@ npm run test:acceptance # 인수 테스트
 
 테스트 레벨, 파일 위치, 모듈별 필수 검사 항목, 커버리지 하한선은 [테스트 작성 규칙](TESTING.md)을 따른다.
 
-공통 PR 병합 후 최신 main에서 `git switch -c feat/sequence-parser`처럼 담당 기능 브랜치를 만든다. 병합 전에 개발을 시작하면 공통 브랜치에서 분기하고 의존 PR을 설명에 적는다. 커밋은 기능과 해당 테스트를 묶는다. PR에는 입력 예시, 재현 방법, 검증 명령과 실제 결과, 남은 지원 범위를 적는다. 공통 PR 리뷰와 병합은 팀이 결정한다.
+유지보수는 최신 main에서 `git switch -c fix/issue-description`처럼 작업 브랜치를 만든다. 기능 확장은 팀 합의 후 별도 브랜치에서 진행한다. 커밋은 기능과 해당 테스트를 묶는다. PR에는 입력 예시, 재현 방법, 검증 명령과 실제 결과, 남은 지원 범위를 적는다. PR 리뷰와 병합은 팀이 결정한다. 필수 CI 검증을 모두 통과하기 전에는 병합하지 않는다.
 
 ## AI에 전달할 작업 지시
 
