@@ -1,0 +1,27 @@
+classDiagram
+  class User {
+    -id: int
+    -name: string
+    +login()
+  }
+  class Customer {
+    +placeOrder()
+  }
+  class Order {
+    -total: double
+    +calculateTotal()
+  }
+  class Product {
+    -price: double
+    +updatePrice()
+  }
+  User <|-- Customer : 상속
+  Customer --> Order : 주문
+  Customer *-- Cart : 합성
+  Order *-- OrderItem : 합성
+  OrderItem --> Product : 상품
+  Category o-- Product : 집합
+  Order --> Payment : 결제
+  CardPayment ..|> Payment : 구현
+  Order ..> Inventory : 의존
+  Cart -- Product : 연결

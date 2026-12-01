@@ -1,0 +1,25 @@
+sequenceDiagram
+  actor Customer
+  participant Web
+  participant Order
+  participant Payment
+  participant DB
+
+  Customer->>Web: 주문 요청
+  Web->>Order: 주문 생성
+  activate Order
+  Order->>Order: 주문 금액 계산
+  Order->>Payment: 결제 요청
+
+  alt 결제 성공
+    Payment-->>Order: 승인
+    Order->>DB: 주문 저장
+    DB-->>Order: 저장 완료
+    Order-)Web: 비동기 완료 알림
+  else 결제 실패
+    Payment-->>Order: 결제 거부
+    Order--xWeb: 전송 실패 표시
+  end
+
+  deactivate Order
+  Web-->>Customer: 결과 표시
