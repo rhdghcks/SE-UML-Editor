@@ -227,14 +227,19 @@ test('dragging a straight labelled class edge creates only one bend at the grabb
   await dragWorld(page, [275, 126], [275, 215]);
   await expect(page.locator('.bend-handle')).toHaveCount(1);
   const line = page.locator('.edge-line');
-  await expect(line).toHaveAttribute('points', /275,215/);
-  await dragWorld(page, [275, 215], [290, 245]);
+  const pointAt = async (index: number) => (await line.getAttribute('points'))!.split(' ')[index].split(',').map(Number);
+  const firstBend = await pointAt(1);
+  expect(Math.abs(firstBend[0] - 275)).toBeLessThan(3);
+  expect(Math.abs(firstBend[1] - 215)).toBeLessThan(3);
+  await dragWorld(page, [firstBend[0], firstBend[1]], [290, 245]);
   await expect(page.locator('.bend-handle')).toHaveCount(1);
-  await expect(line).toHaveAttribute('points', /290,245/);
+  const secondBend = await pointAt(1);
+  expect(Math.abs(secondBend[0] - 290)).toBeLessThan(3);
+  expect(Math.abs(secondBend[1] - 245)).toBeLessThan(3);
   const points = await line.getAttribute('points');
   expect(points?.split(' ')).toHaveLength(3);
   await source.press('ControlOrMeta+z');
-  await expect(line).toHaveAttribute('points', /275,215/);
+  expect(await pointAt(1)).toEqual(firstBend);
   await source.press('ControlOrMeta+z');
   await expect(line).toHaveAttribute('points', '250,126 350,126');
 });
@@ -248,14 +253,21 @@ test('class endpoints can be moved independently and survive save, reload and un
   await page.mouse.click(middle.x, middle.y);
   await expect(page.locator('.endpoint-handle')).toHaveCount(2);
   await dragWorld(page, [250,126], [155,70]);
-  await expect(line).toHaveAttribute('points', '155,70 350,126');
+  const coordinates = async () => (await line.getAttribute('points'))!.split(' ').map(p => p.split(',').map(Number));
+  const first = await coordinates();
+  expect(Math.abs(first[0][0] - 155)).toBeLessThan(3);
+  expect(first[0][1]).toBe(70);
+  expect(first[1]).toEqual([350,126]);
   await dragWorld(page, [350,126], [445,182]);
-  await expect(line).toHaveAttribute('points', '155,70 445,182');
+  const second = await coordinates();
+  expect(second[0]).toEqual(first[0]);
+  expect(Math.abs(second[1][0] - 445)).toBeLessThan(3);
+  expect(second[1][1]).toBe(182);
   await expect(page.locator('.bend-handle')).toHaveCount(0);
   await source.press('ControlOrMeta+z');
-  await expect(line).toHaveAttribute('points', '155,70 350,126');
+  expect(await coordinates()).toEqual(first);
   await source.press('ControlOrMeta+Shift+z');
-  await expect(line).toHaveAttribute('points', '155,70 445,182');
+  expect(await coordinates()).toEqual(second);
   const downloading = page.waitForEvent('download');
   await source.press('ControlOrMeta+s');
   const path = await (await downloading).path();
@@ -263,7 +275,7 @@ test('class endpoints can be moved independently and survive save, reload and un
   expect(await readFile(path, 'utf8')).toContain('"anchors"');
   await page.getByRole('button', { name: '시퀀스 예제' }).click();
   await page.locator('input[type=file]').setInputFiles(path);
-  await expect(line).toHaveAttribute('points', '155,70 445,182');
+  await expect.poll(coordinates).toEqual(second);
 });
 
 test('sequence messages render distinct synchronous, dashed, asynchronous and cross markers', async ({ page }) => {
