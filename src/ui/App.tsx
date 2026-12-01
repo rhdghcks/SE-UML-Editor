@@ -16,7 +16,8 @@ import { grayscaleBlob, type ColorMode } from '../adapters/grayscale-image';
 import type { IFileManager, IImageExporter } from '../core/contracts';
 import { nodeIds } from '../core/types';
 import { AlignmentSnap } from '../adapters/alignment-snap';
-import { writeRoute, writeSequenceOffset } from '../core/route-editing';
+import { writeRoute, writeSequenceOffset, writeRouteAnchors } from '../core/route-editing';
+import type { RouteAnchors } from '../core/manual-routes';
 import { canvasEdges } from '../core/diagram-geometry';
 import { LayoutInteraction } from '../core/layout-interaction';
 
@@ -52,7 +53,11 @@ else expired
   Server -> User: unauthorized
 end
 User -> User : ee
-Server --> Server : ff`;
+Server --> Server : ff
+User-)Server: async request
+Server--)User: async event
+User-xServer: failed delivery
+Server--xUser: failed reply`;
 
 const snap: AlignmentSnap = new AlignmentSnap(() => store.getSnapshot());
 const interaction = new LayoutInteraction();
@@ -110,12 +115,13 @@ export function App({
     }
   }
   const byUser = <A extends unknown[]>(command: (...args: A) => void) => (...args: A) => edit(() => command(...args));
-  function updateRoute(key: string, points: Array<{ x: number; y: number }>, offsetY?: number) {
+  function updateRoute(key: string, points: Array<{ x: number; y: number }>, offsetY?: number, anchors?: RouteAnchors) {
     const current = store.getSnapshot();
     if (current.error) throw new Error('코드 오류를 수정한 뒤 편집하세요.');
     if (!canvasEdges(current).some(edge => edge.key === key)) throw new Error('없는 간선입니다.');
     let source = writeRoute(current.source, key, points);
     if (offsetY !== undefined) source = writeSequenceOffset(source, key, offsetY);
+    if (anchors !== undefined) source = writeRouteAnchors(source, key, anchors);
     store.updateSource(source);
     const error = store.getSnapshot().error;
     if (error) throw new Error(error);
@@ -420,6 +426,23 @@ export function App({
             ref={textareaRef}
             spellCheck="false"
             value={snapshot.source}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+                  event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+              const textarea = event.currentTarget;
+              const { value, selectionStart: start, selectionEnd: end } = textarea;
+              const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+              const indent = value.slice(lineStart, start).match(/^[\t ]*/)?.[0] ?? '';
+              if (!indent) return;
+              event.preventDefault();
+              const insertion = '\n' + indent;
+              const caret = start + insertion.length;
+              selectionRef.current = { start: caret, end: caret, direction: 'none' };
+              // A newline and its indentation form one undo step, separate from surrounding typing.
+              typing.current.lastInput = -Infinity;
+              editCode(value.slice(0, start) + insertion + value.slice(end));
+              typing.current.lastInput = -Infinity;
+            }}
             onBlur={() => {
               typing.current.lastInput = -Infinity;
               selectionRef.current = null;

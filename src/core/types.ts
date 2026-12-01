@@ -32,7 +32,7 @@ export interface Participant {
   role: 'participant' | 'actor';
 }
 
-export type MessageArrow = '->>' | '-->>' | '->' | '-->';
+export type MessageArrow = '->>' | '-->>' | '->' | '-->' | '-)' | '--)' | '-x' | '--x';
 
 export interface SequenceMessage {
   id: string;

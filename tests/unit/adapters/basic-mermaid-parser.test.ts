@@ -193,7 +193,7 @@ describe('블랙박스: 클래스 관계 [SPEC-1.3]', () => {
 });
 
 describe('블랙박스: 시퀀스 메시지와 참여자 [SPEC-1.3]', () => {
-  const arrows: MessageArrow[] = ['->>', '-->>', '->', '-->'];
+  const arrows: MessageArrow[] = ['->>', '-->>', '->', '-->', '-)', '--)', '-x', '--x'];
 
   it.each(arrows)('화살표 %s 를 구분한다', (arrow) => {
     const model = asSequence(parser.parse(`sequenceDiagram\nA${arrow}B: hi`));
@@ -209,7 +209,7 @@ describe('블랙박스: 시퀀스 메시지와 참여자 [SPEC-1.3]', () => {
     expect(asSequence(parser.parse(`sequenceDiagram\n${line}`)).steps[0]).toMatchObject({ text });
   });
 
-  it.each(['A->>B:', 'A->>B', 'A-x B: lost', 'A->>+B: activate'])('미지원 메시지 %s 는 2행 오류 [SPEC-1.2]', (line) => {
+  it.each(['A->>B:', 'A->>B', 'A-? B: unsupported', 'A->>+B: activate'])('미지원 메시지 %s 는 2행 오류 [SPEC-1.2]', (line) => {
     expect(() => parser.parse(`sequenceDiagram\n${line}`)).toThrow('2행');
   });
 

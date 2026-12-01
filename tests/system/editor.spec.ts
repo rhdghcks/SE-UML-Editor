@@ -162,6 +162,32 @@ test('[ST-32] 클래스 중간 삽입과 한글 조합 후에도 원문과 선�
   await expect(page.locator('.feedback.error')).toHaveCount(0);
 });
 
+test('[ST-38] Enter가 들여쓰기를 이어 쓰고 입력·Undo·Redo와 한글 조합을 보존한다', {
+  tag: ['@SPEC-1.1', '@SPEC-5.3'],
+}, async ({ page, context }) => {
+  await page.goto('/');
+  const code = page.getByRole('textbox', { name: 'Mermaid 코드' });
+  const source = 'classDiagram\n  class A';
+  await code.fill(source);
+  await code.press('End');
+  await code.press('Enter');
+  await expect(code).toHaveValue(source + '\n  ');
+  expect(await code.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(source.length + 3);
+  await code.press('Control+z');
+  await expect(code).toHaveValue(source);
+  await code.press('Control+Shift+z');
+  await expect(code).toHaveValue(source + '\n  ');
+  await code.press('Control+End');
+  await code.pressSequentially('%% ');
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 });
+  await cdp.send('Input.insertText', { text: '한글' });
+  await expect(code).toHaveValue(source + '\n  %% 한글');
+  await code.press('Enter');
+  await expect(code).toHaveValue(source + '\n  %% 한글\n  ');
+  await expect(page.locator('.feedback.error')).toHaveCount(0);
+});
+
 test('[ST-35] 클래스와 시퀀스 캔버스의 글꼴과 크기가 일치한다', {
   tag: ['@SPEC-4.2'],
 }, async ({ page }) => {

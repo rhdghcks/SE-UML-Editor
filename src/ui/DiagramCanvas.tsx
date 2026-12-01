@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent } from 'react';
 import type { DiagramDocument, NodeLayout } from '../core/types';
-import type { BendPoint } from '../core/manual-routes';
-import { canvasEdges, edgeLabelPosition, firstSequenceRow, nearestPoint, sequenceFrames, sequenceLabelPosition, sequenceRowPositions, sequenceRows } from '../core/diagram-geometry';
+import type { BendPoint, RouteAnchors } from '../core/manual-routes';
+import { canvasEdges, edgeLabelPosition, firstSequenceRow, nearestPoint, nearestBoxAnchor, sequenceFrames, sequenceLabelPosition, sequenceRowPositions, sequenceRows } from '../core/diagram-geometry';
 import { CANVAS_FONT_SIZE, CLASS_HEADER_HEIGHT, MEMBER_ROW_HEIGHT, classTextHeight, estimateTextWidth } from '../core/canvas-text';
 import type { CanvasEdge } from '../core/diagram-geometry';
-import { writeRoute, writeSequenceOffset } from '../core/route-editing';
+import { writeRoute, writeSequenceOffset, writeRouteAnchors } from '../core/route-editing';
 import type { EdgeStyle } from '../core/edge-style';
 import { MAX_ZOOM, MIN_ZOOM, fitViewport, panViewport, zoomViewport } from './canvas-viewport';
 import type { CanvasViewport } from './canvas-viewport';
@@ -15,7 +15,7 @@ interface Props {
   disabled: boolean;
   onMove(id: string, x: number, y: number): void;
   onResize(id: string, width: number, height: number): void;
-  onRouteChange(key: string, points: BendPoint[], offsetY?: number): void;
+  onRouteChange(key: string, points: BendPoint[], offsetY?: number, anchors?: RouteAnchors): void;
   onError(message: string): void;
   onInteractionStart(): () => void;
   snapNode(point: BendPoint, id: string): { position: BendPoint; guides?: Partial<BendPoint> };
@@ -23,9 +23,9 @@ interface Props {
 }
 
 type Preview = { kind: 'node'; id: string; box: NodeLayout; guides?: Partial<BendPoint> } |
-{ kind: 'route'; key: string; points: BendPoint[]; offsetY?: number };
+{ kind: 'route'; key: string; points: BendPoint[]; offsetY?: number; anchors?: RouteAnchors };
 interface Gesture {
-  kind: 'node' | 'resize' | 'edge' | 'bend';
+  kind: 'node' | 'resize' | 'edge' | 'bend' | 'anchor';
   pointerId: number;
   start: BendPoint;
   document: DiagramDocument;
@@ -33,6 +33,7 @@ interface Gesture {
   box?: NodeLayout;
   edge?: CanvasEdge;
   bend?: number;
+  endpoint?: 'start' | 'end';
   moved: boolean;
 }
 interface PanGesture {
@@ -53,6 +54,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   const world = useRef<SVGGElement>(null);
   const canvasId = useId().replace(/:/g, '');
   const gesture = useRef<Gesture | null>(null);
+  const lastEdgeDrag = useRef<{ key: string; time: number; clicks: number } | null>(null);
   const pan = useRef<PanGesture | null>(null);
   const [panning, setPanning] = useState(false);
   const [viewport, setViewport] = useState<CanvasViewport>({ x: 0, y: 0, scale: 1 });
@@ -70,6 +72,9 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   let displaySource = preview?.kind === 'route' ? writeRoute(shown.source, preview.key, preview.points) : shown.source;
   if (preview?.kind === 'route' && preview.offsetY !== undefined) {
     displaySource = writeSequenceOffset(displaySource, preview.key, preview.offsetY);
+  }
+  if (preview?.kind === 'route' && preview.anchors !== undefined) {
+    displaySource = writeRouteAnchors(displaySource, preview.key, preview.anchors);
   }
   const displayDocument = { ...shown, layout: displayLayout, source: displaySource };
   const edges = canvasEdges(displayDocument);
@@ -186,13 +191,8 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     if (!start) return;
     event.stopPropagation(); event.preventDefault();
     svg.current?.focus({ preventScroll: true });
-    // Sequence arrows move vertically without creating bends. Straight class edges are selection-only.
-    if (data.kind === 'edge') {
-      setSelected(null);
-      if (!data.edge?.sequence && data.edge?.points.length === 2) {
-        setSelectedEdge(data.id); setSelectedBend(null); return;
-      }
-    }
+    // A class line drag inserts one bend only when the route is straight. Sequence line drags remain vertical.
+    if (data.kind === 'edge' || data.kind === 'anchor') setSelected(null);
     // Keep click/double-click targeted at the line, rather than retargeting them to its group.
     const capture = event.target instanceof SVGElement ? event.target : event.currentTarget;
     capture.setPointerCapture(event.pointerId);
@@ -223,6 +223,16 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     }
     const edge = current.edge!;
     let bends = edge.points.slice(1, -1).map(p => ({ ...p }));
+    if (current.kind === 'anchor' && current.endpoint) {
+      const box = current.document.layout[current.endpoint === 'start' ? edge.from : edge.to];
+      return { kind: 'route', key: edge.key, points: bends,
+        anchors: { ...edge.anchors, [current.endpoint]: nearestBoxAnchor(box, point) } };
+    }
+    if (current.kind === 'edge' && !edge.sequence && bends.length === 0) {
+      // Project the grabbed point onto the original segment, then apply the drag delta once.
+      const grabbed = nearestPoint(current.start, edge.points[0], edge.points[1]);
+      return { kind: 'route', key: edge.key, points: [{ x: Math.max(0, grabbed.x + dx), y: Math.max(0, grabbed.y + dy) }] };
+    }
     if (current.kind === 'edge' && edge.sequence) {
       const delta = Math.max(Math.round(edge.points[0].y + dy) - edge.points[0].y, edge.sequence.minY - edge.points[0].y,
         bends.length ? -Math.min(...bends.map(point => point.y)) : -Infinity);
@@ -271,12 +281,18 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
       if (disabled || current.document !== document) return;
       safely(() => {
         const point = svgPoint(event.clientX, event.clientY);
-        if (!point || (!current.moved && (current.kind === 'edge' && current.edge?.sequence
-          ? Math.abs(point.y - current.start.y) : Math.hypot(point.x - current.start.x, point.y - current.start.y)) <= 0.5)) return;
+        if (!point) return;
+        if (!current.moved && (current.kind === 'edge' && current.edge?.sequence
+          ? Math.abs(point.y - current.start.y) : Math.hypot(point.x - current.start.x, point.y - current.start.y)) <= 0.5) {
+          const last = lastEdgeDrag.current;
+          if (current.kind === 'edge' && last?.key === current.id) last.clicks++;
+          return;
+        }
         const result = calculate(current, point);
         if (result.kind === 'route') {
-          if (result.offsetY === undefined && JSON.stringify(result.points) === JSON.stringify(current.edge?.points.slice(1, -1))) return;
-          onRouteChange(result.key, result.points, result.offsetY);
+          lastEdgeDrag.current = { key: result.key, time: performance.now(), clicks: 0 };
+          if (result.offsetY === undefined && result.anchors === undefined && JSON.stringify(result.points) === JSON.stringify(current.edge?.points.slice(1, -1))) return;
+          onRouteChange(result.key, result.points, result.offsetY, result.anchors);
         }
         else if (current.kind === 'resize') onResize(result.id, result.box.width, result.box.height);
         else if (result.box.x !== current.box?.x || result.box.y !== current.box?.y) onMove(result.id, result.box.x, result.box.y);
@@ -292,6 +308,9 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
       const score = Math.hypot(candidate.x - point.x, candidate.y - point.y);
       if (score < best) { best = score; index = i - 1; added = candidate; }
     }
+    // A double-click on an existing bend must not create a coincident point.
+    const existing = bends.findIndex(p => Math.hypot(p.x - added.x, p.y - added.y) < 1);
+    if (existing >= 0) { setSelectedBend(existing); return; }
     bends.splice(index, 0, added);
     safely(() => onRouteChange(edge.key, bends)); setSelectedBend(index);
   }
@@ -381,11 +400,13 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     arrow: 'M 0 0 L 10 5 L 0 10',
     triangle: 'M 0 0 L 10 5 L 0 10 z',
     diamond: 'M 0 5 L 5 0 L 10 5 L 5 10 z',
+    cross: 'M 2 1 L 10 9 M 2 9 L 10 1',
   } as const;
 
   const MARKERS = {
     none: undefined,
     arrow: 'arrow',
+    cross: 'cross',
     triangleEmpty: 'triangle-empty',
     triangleFilled: 'triangle-filled',
     diamondEmpty: 'diamond-empty',
@@ -428,6 +449,8 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
 
       case 'arrow':
         return MARKERS.arrow;
+      case 'cross':
+        return MARKERS.cross;
 
       case 'triangle':
         return style.markerFill
@@ -450,9 +473,15 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     const pointString = edge.points.map(p => `${p.x},${p.y}`).join(' ');
 
     //더블클릭(꺾임점 생성) 동작 인식 함수
-    const doubleClickLine = (event: ReactMouseEvent<SVGPolylineElement>) => {
-      if (disabled) return;
-      event.stopPropagation(); const point = svgPoint(event.clientX, event.clientY);
+    const doubleClickLine = (event: ReactMouseEvent<SVGGElement>) => {
+      if (disabled || !(event.target instanceof SVGElement) ||
+        !(event.target.classList.contains('edge-hit') || event.target.classList.contains('edge-line'))) return;
+      event.stopPropagation();
+      // Browsers may emit a double-click after a drag plus a click. Never insert another bend in that gesture.
+      const last = lastEdgeDrag.current;
+      if (event.detail > 0 && last?.key === edge.key && last.clicks < 2 && performance.now() - last.time < 450) return;
+      lastEdgeDrag.current = null;
+      const point = svgPoint(event.clientX, event.clientY);
       if (point) addBend(edge, point);
     };
 
@@ -461,17 +490,16 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
 
     return (
       <g key={edge.key} data-route-key={edge.key} className="canvas-edge"
-        onPointerDown={event => begin(event, { kind: 'edge', id: edge.key, edge })}>
+        onPointerDown={event => begin(event, { kind: 'edge', id: edge.key, edge })} onDoubleClick={doubleClickLine}>
 
         {/* 이름 텍스트 */}
-        <text x={label.x} y={label.y - 10} textAnchor="middle">{edge.label}</text>
+        <text x={label.x} y={label.y - 10} textAnchor="middle" pointerEvents="none">{edge.label}</text>
 
         {/* 클릭 감지용 선 */}
         <polyline className="edge-hit"
           points={pointString}
           fill="none"
-          stroke="transparent" strokeWidth="14"
-          onDoubleClick={doubleClickLine} />
+          stroke="transparent" strokeWidth="14" />
 
         {/* 실제 보이는 선 */}
         <polyline className="edge-line"
@@ -482,8 +510,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
           strokeDasharray={edge.style.type == 'dashed' ? "6 5" : undefined}
           {...(edge.style.markerPosition === 'start'
             ? { markerStart: markerURL }
-            : { markerEnd: markerURL })}
-          onDoubleClick={doubleClickLine} />
+            : { markerEnd: markerURL })} />
 
 
 
@@ -499,16 +526,16 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   return (
     <div className="canvas-editor">
       <div className="canvas-tools">
-        <span>휠: 확대·축소 · 빈 공간 드래그: 화면 이동 · 시퀀스 선 드래그: 위아래 이동 · 선 더블클릭: 꺾임점 추가 · Esc: 취소</span>
+        <span>휠: 확대·축소 · 빈 공간 드래그: 화면 이동 · 클래스 선 드래그: 꺾기 · 시퀀스 선 드래그: 위아래 이동 · 더블클릭: 꺾임점 추가 · 끝점 드래그: 연결 위치 변경 · Esc: 취소</span>
         <button aria-label="캔버스 축소" disabled={viewport.scale <= MIN_ZOOM} onClick={() => zoom(1 / 1.2)}>−</button>
         <output className="canvas-zoom" aria-label="캔버스 배율">{Math.round(viewport.scale * 100)}%</output>
         <button aria-label="캔버스 확대" disabled={viewport.scale >= MAX_ZOOM} onClick={() => zoom(1.2)}>+</button>
         <button onClick={() => { cancel(); requestFit(value => value + 1); }}>보기 초기화</button>
         <button disabled={disabled || !selected || Boolean(selectedEdge)} onClick={fitText}>텍스트에 맞추기</button>
         <button disabled={disabled || !activeEdge || selectedBend === null} onClick={deleteBend}>꺾임점 삭제</button>
-        <button disabled={disabled || !activeEdge || (activeEdge.points.length === 2 && !activeEdge.sequence?.storedOffsetY)}
+        <button disabled={disabled || !activeEdge || (activeEdge.points.length === 2 && !activeEdge.sequence?.storedOffsetY && !activeEdge.anchors?.start && !activeEdge.anchors?.end)}
           onClick={() => activeEdge && safely(() => {
-            onRouteChange(activeEdge.key, [], activeEdge.sequence ? 0 : undefined); setSelectedBend(null);
+            onRouteChange(activeEdge.key, [], activeEdge.sequence ? 0 : undefined, {}); setSelectedBend(null);
           })}>경로 초기화</button>
       </div>
 
@@ -522,6 +549,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
         }}>
         <defs>
           {createMarker(MARKERS.arrow, MARKER_PATHS.arrow, 'none')}
+          {createMarker(MARKERS.cross, MARKER_PATHS.cross, 'none')}
           {createMarker(MARKERS.triangleEmpty, MARKER_PATHS.triangle, 'clear')}
           {createMarker(MARKERS.triangleFilled, MARKER_PATHS.triangle, 'fill')}
           {createMarker(MARKERS.diamondEmpty, MARKER_PATHS.diamond, 'clear')}
@@ -599,6 +627,15 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
                 d={`M${box.x + box.width - 12},${box.y + box.height - 12}h12v12h-12z`} fill="#3367d6"
                 onPointerDown={event => begin(event, { kind: 'resize', id: node.id, box: layout[node.id] })} />}
             </g>;
+          })}
+          {/* Draw endpoints above the node borders so the handles receive pointer events. */}
+          {!disabled && activeEdge && !activeEdge.sequence && (['start', 'end'] as const).map(endpoint => {
+            const point = endpoint === 'start' ? activeEdge.points[0] : activeEdge.points.at(-1)!;
+            return <circle key={endpoint} className="endpoint-handle" data-endpoint={endpoint}
+              aria-label={endpoint === 'start' ? '간선 시작점' : '간선 도착점'} cx={point.x} cy={point.y} r="7"
+              fill="white" stroke="#3367d6" strokeWidth="2" style={{ cursor: 'grab' }}
+              onPointerDown={event => begin(event, { kind: 'anchor', id: activeEdge.key, edge: activeEdge, endpoint })}
+              onDoubleClick={event => event.stopPropagation()} />;
           })}
         </g>
       </svg>

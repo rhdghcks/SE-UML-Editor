@@ -4,7 +4,7 @@ import type { MermaidDiagram } from './mermaid-runtime';
 type SequenceDb = {
   getActors(): Map<string, { description: string; type: string }>;
   getMessages(): { type?: number; from?: string; to?: string; message: unknown }[];
-  LINETYPE: Record<'SOLID' | 'DOTTED' | 'SOLID_OPEN' | 'DOTTED_OPEN' | 'ALT_START' | 'ALT_ELSE' | 'ALT_END' |
+  LINETYPE: Record<'SOLID' | 'DOTTED' | 'SOLID_OPEN' | 'DOTTED_OPEN' | 'SOLID_POINT' | 'DOTTED_POINT' | 'SOLID_CROSS' | 'DOTTED_CROSS' | 'ALT_START' | 'ALT_ELSE' | 'ALT_END' |
     'LOOP_START' | 'LOOP_END' | 'OPT_START' | 'OPT_END' | 'ACTIVE_START' | 'ACTIVE_END' |
     'CRITICAL_START' | 'CRITICAL_OPTION' | 'CRITICAL_END', number>;
 };
@@ -53,6 +53,7 @@ export function sequenceModel(diagram: MermaidDiagram): SequenceDiagram {
   const types = db.LINETYPE;
   const arrows = new Map<number, MessageArrow>([
     [types.SOLID, '->>'], [types.DOTTED, '-->>'], [types.SOLID_OPEN, '->'], [types.DOTTED_OPEN, '-->'],
+    [types.SOLID_POINT, '-)'], [types.DOTTED_POINT, '--)'], [types.SOLID_CROSS, '-x'], [types.DOTTED_CROSS, '--x'],
   ]);
   const starts = new Map<number, SequenceBlock['operator']>([
     [types.ALT_START, 'alt'], [types.LOOP_START, 'loop'], [types.OPT_START, 'opt'], [types.CRITICAL_START, 'critical'],

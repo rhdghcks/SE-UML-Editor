@@ -1,4 +1,4 @@
-import type { DiagramDocument, LayoutMap, SequenceStep, MessageArrow } from './types';
+import type { DiagramDocument, LayoutMap, NodeLayout, SequenceStep, MessageArrow, ClassConnector } from './types';
 import {
   getEdgeStyle_ClassDiagram,
   getEdgeStyle_SequenceDiagram
@@ -6,8 +6,8 @@ import {
 
 import { estimateTextWidth } from './canvas-text';
 import type { EdgeStyle } from './edge-style';
-import { readRoutes, readSequenceOffsets, routeKeys } from './manual-routes';
-import type { BendPoint } from './manual-routes';
+import { readRoutes, readSequenceOffsets, readRouteAnchors, routeKeys } from './manual-routes';
+import type { BendPoint, BoxAnchor, RouteAnchors } from './manual-routes';
 
 
 export interface SequenceRow {
@@ -155,6 +155,8 @@ export interface CanvasEdge {
   to: string;
   points: BendPoint[];
   style: EdgeStyle;
+  connector?: ClassConnector | MessageArrow;
+  anchors?: RouteAnchors;
   sequence?: { rowId: string; offsetY: number; storedOffsetY: number; minY: number };
 }
 
@@ -188,9 +190,32 @@ function sequenceContentTop(layout: LayoutMap): number {
   return Math.max(0, ...Object.values(layout).map(box => box.y + box.height)) + 24;
 }
 
+export function boxAnchorPoint(box: NodeLayout, anchor: BoxAnchor): BendPoint {
+  const { x, y, width, height } = box;
+  switch (anchor.side) {
+    case 'left': return { x, y: y + height * anchor.ratio };
+    case 'right': return { x: x + width, y: y + height * anchor.ratio };
+    case 'top': return { x: x + width * anchor.ratio, y };
+    case 'bottom': return { x: x + width * anchor.ratio, y: y + height };
+  }
+}
+
+export function nearestBoxAnchor(box: NodeLayout, point: BendPoint): BoxAnchor {
+  const clamp = (v: number) => Math.max(0, Math.min(1, v));
+  const horizontal = clamp((point.x - box.x) / box.width);
+  const vertical = clamp((point.y - box.y) / box.height);
+  const candidates: BoxAnchor[] = [
+    { side: 'left', ratio: vertical }, { side: 'right', ratio: vertical },
+    { side: 'top', ratio: horizontal }, { side: 'bottom', ratio: horizontal },
+  ];
+  const distance = (anchor: BoxAnchor) => { const p = boxAnchorPoint(box, anchor); return Math.hypot(p.x - point.x, p.y - point.y); };
+  return candidates.reduce((best, next) => distance(next) < distance(best) ? next : best);
+}
+
 export function canvasEdges(document: DiagramDocument): CanvasEdge[] {
   const { model, layout } = document;
   const routes = readRoutes(document.source);
+  const anchors = readRouteAnchors(document.source);
 
   //클래스 다이어그램
   if (model.kind === 'class') {
@@ -250,13 +275,14 @@ export function canvasEdges(document: DiagramDocument): CanvasEdge[] {
       const firstRoute = hasRoute ? routePoints[0] : { x: endX, y: endY };
       const lastRoute = hasRoute ? routePoints[routePoints.length - 1] : { x: startX, y: startY };
 
-      const startPoint = calculateIntersection(
+      const pinned = anchors.get(keys[index]);
+      const startPoint = pinned?.start ? boxAnchorPoint(a, pinned.start) : calculateIntersection(
         startX, startY,
         firstRoute.x, firstRoute.y,
         a.width, a.height
       );
 
-      const endPoint = calculateIntersection(
+      const endPoint = pinned?.end ? boxAnchorPoint(b, pinned.end) : calculateIntersection(
         endX, endY,
         lastRoute.x, lastRoute.y,
         b.width, b.height
@@ -269,6 +295,7 @@ export function canvasEdges(document: DiagramDocument): CanvasEdge[] {
           ...(routePoints ?? []),
           endPoint
         ],
+        connector: edge.connector, anchors: pinned,
         style: getEdgeStyle_ClassDiagram(edge.connector)
       }];
     });
@@ -323,6 +350,7 @@ export function canvasEdges(document: DiagramDocument): CanvasEdge[] {
           minY: index ? positions[index - 1] + 24 : sequenceContentTop(layout)
         },
         points: points,
+        connector: (row.arrow ?? '->>') as MessageArrow,
         style: getEdgeStyle_SequenceDiagram((row.arrow ?? '->>') as MessageArrow)
       }];
     });

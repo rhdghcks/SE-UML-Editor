@@ -6,6 +6,71 @@ import { App } from '../../../src/ui/App';
 import type { IImageExporter } from '../../../src/core/contracts';
 import { LocalFileManager } from '../../../src/adapters/local-file-manager';
 
+describe('코드 줄바꿈의 자동 들여쓰기 [SPEC-1.1][SPEC-5.3]', () => {
+  it.each(['  ', '\t', ' \t  '])('Enter가 현재 줄의 공백·탭을 그대로 이어 쓰고 한 번에 Undo·Redo한다: %j', async indent => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: '클래스 예제' }));
+    const code = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Mermaid 코드' });
+    const source = 'classDiagram\n' + indent + 'class A';
+    await user.click(code);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste(source);
+    await user.keyboard('{Enter}');
+    expect(code.value).toBe(source + '\n' + indent);
+    expect(code.selectionStart).toBe(code.value.length);
+    await user.keyboard('{Control>}z{/Control}');
+    expect(code.value).toBe(source);
+    await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+    expect(code.value).toBe(source + '\n' + indent);
+  });
+
+  it('선택한 텍스트를 줄바꿈으로 대체하고 다음 입력을 들여쓰기 뒤에 넣는다', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: '클래스 예제' }));
+    const code = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Mermaid 코드' });
+    await user.click(code);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('classDiagram\n  %% before REMOVE after');
+    const at = code.value.indexOf('REMOVE');
+    code.setSelectionRange(at, at + 6);
+    await user.keyboard('{Enter}');
+    expect(code.value).toBe('classDiagram\n  %% before \n   after');
+    expect(code.selectionStart).toBe(at + 3);
+    await user.keyboard('%%');
+    expect(code.value).toBe('classDiagram\n  %% before \n  %% after');
+  });
+
+  it('한글 조합 확정 Enter와 수정키 Enter를 가로채지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: '클래스 예제' }));
+    const code = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Mermaid 코드' });
+    await user.click(code);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('classDiagram\n  class A');
+    code.setSelectionRange(code.value.length, code.value.length);
+    const before = code.value;
+    expect(fireEvent.keyDown(code, { key: 'Enter', isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(code, { key: 'Enter', keyCode: 229 })).toBe(true);
+    expect(fireEvent.keyDown(code, { key: 'Enter', ctrlKey: true })).toBe(true);
+    expect(code.value).toBe(before);
+  });
+
+  it('들여쓰기 없는 줄의 Enter는 공백을 추가하지 않는다', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: '클래스 예제' }));
+    const code = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Mermaid 코드' });
+    await user.click(code);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('classDiagram\nclass A');
+    await user.keyboard('{Enter}');
+    expect(code.value).toBe('classDiagram\nclass A\n');
+  });
+});
+
 // 자동 배치(ELK)가 끝나는 시점을 테스트가 정한다. hold 중에 시작한 배치는 release()를 부를 때까지 결과를 내지 않는다.
 const layoutGate = vi.hoisted(() => {
   const waiting: Array<() => void> = [];

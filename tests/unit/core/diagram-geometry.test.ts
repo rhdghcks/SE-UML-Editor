@@ -1,11 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { canvasEdges, sequenceFrames, sequenceLabelPosition, sequenceRouteKeys, sequenceRowPositions, sequenceRows } from '../../../src/core/diagram-geometry';
+import { boxAnchorPoint, nearestBoxAnchor, canvasEdges, sequenceFrames, sequenceLabelPosition, sequenceRouteKeys, sequenceRowPositions, sequenceRows } from '../../../src/core/diagram-geometry';
+import { writeRouteAnchors } from '../../../src/core/route-editing';
 import type { DiagramDocument, LayoutMap, SequenceStep } from '../../../src/core/types';
 
 const box = { x: 60, y: 70, width: 190, height: 70, color: '#ffffff' };
 const layout: LayoutMap = {
   'participant:User': { ...box }, 'participant:Server': { ...box, x: 350 },
 };
+
+describe('클래스 끝점 기하 [SPEC-2.3][SPEC-2.1]', () => {
+  it('네 테두리에 붙이고 상자 바깥 좌표는 모서리로 제한한다', () => {
+    expect(boxAnchorPoint(box, { side: 'left', ratio: 0.5 })).toEqual({ x: 60, y: 105 });
+    expect(boxAnchorPoint(box, { side: 'right', ratio: 0.5 })).toEqual({ x: 250, y: 105 });
+    expect(boxAnchorPoint(box, { side: 'top', ratio: 0.5 })).toEqual({ x: 155, y: 70 });
+    expect(boxAnchorPoint(box, { side: 'bottom', ratio: 0.5 })).toEqual({ x: 155, y: 140 });
+    expect(nearestBoxAnchor(box, { x: 55, y: 105 })).toEqual({ side: 'left', ratio: 0.5 });
+    expect(nearestBoxAnchor(box, { x: 255, y: 105 })).toEqual({ side: 'right', ratio: 0.5 });
+    expect(nearestBoxAnchor(box, { x: 155, y: 65 })).toEqual({ side: 'top', ratio: 0.5 });
+    expect(nearestBoxAnchor(box, { x: 155, y: 145 })).toEqual({ side: 'bottom', ratio: 0.5 });
+    expect(nearestBoxAnchor(box, { x: -100, y: -100 })).toEqual({ side: 'left', ratio: 0 });
+    expect(nearestBoxAnchor(box, { x: 1000, y: 1000 })).toEqual({ side: 'right', ratio: 1 });
+  });
+
+  it('시작·도착 끝점이 독립적으로 적용되고 이동·크기 변경 뒤에도 상대 위치를 유지한다', () => {
+    const doc: DiagramDocument = { source: '', layout: { A: box, B: { ...box, x: 400 } },
+      model: { kind: 'class', nodes: [], relations: [{ id: 'r', from: 'A', to: 'B', connector: '-->', label: '' }] } };
+    const key = canvasEdges(doc)[0].key;
+    doc.source = writeRouteAnchors('', key, { start: { side: 'bottom', ratio: 0.25 }, end: { side: 'top', ratio: 0.75 } });
+    expect(canvasEdges(doc)[0].points).toEqual([{ x: 107.5, y: 140 }, { x: 542.5, y: 70 }]);
+    doc.layout = { A: { ...box, x: 100, width: 400, height: 100 }, B: { ...box, x: 500 } };
+    expect(canvasEdges(doc)[0].points).toEqual([{ x: 200, y: 170 }, { x: 642.5, y: 70 }]);
+    expect(canvasEdges({ ...doc, layout: { A: box } })).toEqual([]);
+  });
+});
 
 describe('시퀀스 설명의 참여자 기준 위치 [SPEC-1.3][SPEC-2.1]', () => {
   it('활성화·비활성화의 오른쪽 끝을 가장 왼쪽 생명선 바깥에 맞춘다', () => {
