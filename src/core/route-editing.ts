@@ -1,5 +1,5 @@
-import type { BendPoint } from './manual-routes';
-import { readRoutes, readSequenceOffsets } from './manual-routes';
+import type { BendPoint, RouteAnchors } from './manual-routes';
+import { readRoutes, readSequenceOffsets, readRouteAnchors } from './manual-routes';
 
 const marker = '%% @se-uml-route ';
 
@@ -11,7 +11,7 @@ export function writeRoute(source: string, key: string, points: BendPoint[]): st
   }
   const previous = readRoutes(source);
   if (JSON.stringify(previous.get(key)) === JSON.stringify(points)) return source;
-  return upsert(source, key, points, readSequenceOffsets(source).get(key));
+  return upsert(source, key, points, readSequenceOffsets(source).get(key), readRouteAnchors(source).get(key));
 }
 
 export function writeSequenceOffset(source: string, key: string, offsetY: number): string {
@@ -20,11 +20,16 @@ export function writeSequenceOffset(source: string, key: string, offsetY: number
   }
   const previous = readRoutes(source);
   if (readSequenceOffsets(source).get(key) === offsetY) return source;
-  return upsert(source, key, previous.get(key) ?? [], offsetY);
+  return upsert(source, key, previous.get(key) ?? [], offsetY, readRouteAnchors(source).get(key));
 }
 
-function upsert(source: string, key: string, points: BendPoint[], offsetY?: number): string {
-  const comment = marker + JSON.stringify({ key, points: points.map(({ x, y }) => ({ x, y })), offsetY });
+export function writeRouteAnchors(source: string, key: string, anchors: RouteAnchors): string {
+  if (JSON.stringify(readRouteAnchors(source).get(key) ?? {}) === JSON.stringify(anchors)) return source;
+  return upsert(source, key, readRoutes(source).get(key) ?? [], readSequenceOffsets(source).get(key), anchors);
+}
+
+function upsert(source: string, key: string, points: BendPoint[], offsetY?: number, anchors?: RouteAnchors): string {
+  const comment = marker + JSON.stringify({ key, points: points.map(({ x, y }) => ({ x, y })), offsetY, anchors });
   let replaced = false;
   const updated = source.replace(/^[^\S\r\n]*%% @se-uml-route [^\r\n]*/gm, line => {
     const data: unknown = JSON.parse(line.trimStart().slice(marker.length));
