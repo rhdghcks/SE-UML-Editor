@@ -1,0 +1,29 @@
+name: Capture presentation screen
+on:
+  push:
+    branches: ['capture/presentation-final']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Capture actual editor
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/uml-preview.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node .github/capture-presentation.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uml-editor-screenshots
+          path: screenshots/*.png
+          retention-days: 3
