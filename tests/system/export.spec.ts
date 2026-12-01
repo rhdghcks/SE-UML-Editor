@@ -87,3 +87,32 @@ test('[TC-EXPORT-6.1-02] JPG 내보내기는 흰 배경의 JPEG 파일을 만든
   expect(image.height).toBe(canvas.height * SCALE);
   for (const pixel of image.pixels) for (const channel of pixel) expect(channel).toBeGreaterThanOrEqual(250);
 });
+
+test('[TC-EXPORT-6.1-03] 관계선·라벨·색상 영역이 PNG와 JPG에 같은 좌표로 출력된다', {
+  tag: ['@SPEC-6.1', '@SPEC-1.3', '@SPEC-4.2'],
+}, async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }));
+  await page.goto('/');
+  const nodes = {
+    'class:A': { x: 50, y: 100, width: 160, height: 112, color: '#fff0ce', placement: 'manual' },
+    'class:B': { x: 550, y: 100, width: 160, height: 112, color: '#ffffff', placement: 'manual' },
+  };
+  await source(page).fill('classDiagram\nA --> B : sends\n%% @se-uml-layout ' + JSON.stringify({ version: 1, nodes }));
+  const edge = page.locator('.edge-line');
+  await expect(edge).toHaveAttribute('points', '210,156 550,156');
+  const bounds = await page.locator('.canvas-edge text').evaluate((label: SVGTextElement) => {
+    const { x, y, width, height } = label.getBBox();
+    return { x, y, width, height };
+  });
+  for (const format of ['PNG', 'JPG'] as const) {
+    const file = await exportAs(page, format);
+    const points: [number, number][] = [[140, 260], [600, 312]];
+    for (let y = Math.ceil(bounds.y); y < bounds.y + bounds.height; y += 2) {
+      for (let x = Math.ceil(bounds.x); x < bounds.x + bounds.width; x += 2) points.push([x * SCALE, y * SCALE]);
+    }
+    const { pixels } = await decode(page, file.bytes, format === 'PNG' ? 'image/png' : 'image/jpeg', points);
+    for (const [i, value] of [255, 240, 206].entries()) expect(Math.abs(pixels[0][i] - value)).toBeLessThan(8);
+    expect(Math.max(...pixels[1])).toBeLessThan(180);
+    expect(pixels.slice(2).filter(rgb => Math.max(...rgb) < 150).length).toBeGreaterThan(15);
+  }
+});

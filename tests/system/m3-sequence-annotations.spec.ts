@@ -41,6 +41,10 @@ test('[TC-CANVAS-2.1-04] 참여자 순서를 바꿔도 모든 설명이 같은 �
   await editor.fill(source);
   await expect(page.locator('.feedback.error')).toHaveCount(0);
   await page.getByRole('checkbox', { name: '노드·간선 스냅' }).uncheck();
+  const bar = page.locator('.canvas-world > rect[stroke="#596579"]');
+  await expect(bar).toHaveAttribute('x', '440');
+  await expect(bar).toHaveAttribute('y', '265');
+  await expect(bar).toHaveAttribute('height', '130');
   const activate = page.getByText('activate: Server', { exact: true });
   const deactivate = page.getByText('deactivate: Server', { exact: true });
   const labels = ['activate: Server', 'deactivate: Server', 'alt: valid token', 'else: expired']
@@ -96,4 +100,24 @@ test('[TC-CANVAS-2.1-04] 참여자 순서를 바꿔도 모든 설명이 같은 �
   await expect(page.getByText('alt: valid token', { exact: true })).toHaveAttribute('x', '529');
   await page.getByRole('button', { name: '보기 초기화', exact: true }).click();
   await expectOutsideLifelines();
+});
+
+test('[TC-CODE-1.3-04] 프레임이 자기 메시지의 경로와 긴 라벨을 감싼다', {
+  tag: ['@SPEC-1.3'],
+}, async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Mermaid 코드' }).fill(
+    'sequenceDiagram\nloop retry\nServer->>Server: validate the pending request again\nend');
+  const frame = page.locator('.sequence-frame rect');
+  await expect(frame).toBeVisible();
+  const bounds = await frame.boundingBox();
+  if (!bounds) throw new Error('Missing frame');
+  for (const selector of ['.edge-line', '.canvas-edge text']) {
+    const item = await page.locator(selector).boundingBox();
+    if (!item) throw new Error('Missing ' + selector);
+    expect(item.x).toBeGreaterThan(bounds.x);
+    expect(item.y).toBeGreaterThan(bounds.y);
+    expect(item.x + item.width).toBeLessThan(bounds.x + bounds.width);
+    expect(item.y + item.height).toBeLessThan(bounds.y + bounds.height);
+  }
 });

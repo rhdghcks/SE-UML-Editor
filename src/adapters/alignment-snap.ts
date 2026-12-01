@@ -10,9 +10,14 @@ export class AlignmentSnap implements ISnapStrategy {
   }
 
   snap(point: LayoutChange, id: string, layout: LayoutMap): LayoutChange {
+    return this.snapWithGuides(point, id, layout).position;
+  }
+
+  snapWithGuides(point: LayoutChange, id: string, layout: LayoutMap) {
+    const guides: { x?: number; y?: number } = {};
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) throw new RangeError('좌표가 올바르지 않습니다.');
     const moving = layout[id];
-    if (!this.enabled || !moving) return { ...point };
+    if (!this.enabled || !moving) return { position: { ...point }, guides };
     let x = point.x, y = point.y, bestX = Infinity, bestY = Infinity;
     for (const [otherId, box] of Object.entries(layout)) {
       if (otherId === id) continue;
@@ -22,13 +27,13 @@ export class AlignmentSnap implements ISnapStrategy {
       for (const a of [0, moving.width / 2, moving.width]) {
         for (const b of [box.x, box.x + box.width / 2, box.x + box.width]) {
           const delta = b - (point.x + a);
-          if (Math.abs(delta) <= this.distance && Math.abs(delta) < bestX) { bestX = Math.abs(delta); x = point.x + delta; }
+          if (Math.abs(delta) <= this.distance && Math.abs(delta) < bestX) { bestX = Math.abs(delta); x = point.x + delta; guides.x = b; }
         }
       }
       for (const a of [0, moving.height / 2, moving.height]) {
         for (const b of [box.y, box.y + box.height / 2, box.y + box.height]) {
           const delta = b - (point.y + a);
-          if (Math.abs(delta) <= this.distance && Math.abs(delta) < bestY) { bestY = Math.abs(delta); y = point.y + delta; }
+          if (Math.abs(delta) <= this.distance && Math.abs(delta) < bestY) { bestY = Math.abs(delta); y = point.y + delta; guides.y = b; }
         }
       }
     }
@@ -42,11 +47,12 @@ export class AlignmentSnap implements ISnapStrategy {
         const distance = Math.hypot(target.x - center.x, target.y - center.y);
         if (distance <= this.distance && distance < edgeDistance && distance < nodeDistance) {
           edgeDistance = distance;
+          guides.x = target.x; guides.y = target.y;
           x = target.x - moving.width / 2;
           y = target.y - moving.height / 2;
         }
       }
     }
-    return { x: Math.max(0, x), y: Math.max(0, y) };
+    return { position: { x: Math.max(0, x), y: Math.max(0, y) }, guides };
   }
 }

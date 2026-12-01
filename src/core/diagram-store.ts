@@ -1,3 +1,4 @@
+import { nodeTextSize } from './canvas-text';
 import { mergeRoutes } from './manual-routes';
 import { sequenceRouteKeys } from './diagram-geometry';
 import { readRoutes, readSequenceOffsets } from './manual-routes';
@@ -49,6 +50,31 @@ export class DiagramStore implements IDiagramEditor {
     // 같은 문서를 편집할 때 수동 배치한 노드의 마지막 GUI 상태를 보존한다.
     for (const [id, box] of Object.entries(previous)) {
       if (box.placement === 'manual') merged[id] = box;
+    }
+    // Saved dimensions are authoritative on open. When live text grows in an
+    // automatic box, keep its position and expand only the affected dimensions.
+    if (origin === 'code' && model.kind === this.valid.model.kind) {
+      const priorModel = this.valid.model;
+      const before = priorModel.kind === 'class' ? priorModel.nodes : priorModel.participants;
+      const priorSizes = new Map(before.map(node => [node.id, nodeTextSize(node)]));
+      for (const node of model.kind === 'class' ? model.nodes : model.participants) {
+        const box = merged[node.id], previousSize = priorSizes.get(node.id);
+        if (box?.placement !== 'auto' || !previousSize) continue;
+        const size = nodeTextSize(node);
+        if (size.width <= previousSize.width && size.height <= previousSize.height) continue;
+        let width = size.width > previousSize.width ? Math.max(box.width, size.width) : box.width;
+        let height = size.height > previousSize.height ? Math.max(box.height, size.height) : box.height;
+        // Existing nodes keep their coordinates. Grow only into free space.
+        for (const neighbor of Object.values(merged)) {
+          if (neighbor.x >= box.x + box.width && neighbor.y < box.y + height && neighbor.y + neighbor.height > box.y) {
+            width = Math.min(width, neighbor.x - box.x);
+          }
+          if (neighbor.y >= box.y + box.height && neighbor.x < box.x + width && neighbor.x + neighbor.width > box.x) {
+            height = Math.min(height, neighbor.y - box.y);
+          }
+        }
+        merged[node.id] = { ...box, width, height };
+      }
     }
     const layout = this.engine.layout(model, structuredClone(merged));
     if (origin === 'code' && saved && (Object.keys(saved).length !== Object.keys(layout).length ||

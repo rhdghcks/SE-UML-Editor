@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent } from 'react';
 import type { DiagramDocument, NodeLayout } from '../core/types';
 import type { BendPoint } from '../core/manual-routes';
-import { canvasEdges, firstSequenceRow, nearestPoint, sequenceLabelPosition, sequenceRowPositions, sequenceRows } from '../core/diagram-geometry';
+import { canvasEdges, edgeLabelPosition, firstSequenceRow, nearestPoint, sequenceFrames, sequenceLabelPosition, sequenceRowPositions, sequenceRows } from '../core/diagram-geometry';
+import { CANVAS_FONT_SIZE, CLASS_HEADER_HEIGHT, MEMBER_ROW_HEIGHT, classTextHeight, estimateTextWidth } from '../core/canvas-text';
 import type { CanvasEdge } from '../core/diagram-geometry';
 import { writeRoute, writeSequenceOffset } from '../core/route-editing';
 import type { EdgeStyle } from '../core/edge-style';
@@ -17,11 +18,11 @@ interface Props {
   onRouteChange(key: string, points: BendPoint[], offsetY?: number): void;
   onError(message: string): void;
   onInteractionStart(): () => void;
-  snapNode(point: BendPoint, id: string): BendPoint;
+  snapNode(point: BendPoint, id: string): { position: BendPoint; guides?: Partial<BendPoint> };
   onChangeNodeColor(id: string, color: string): void;
 }
 
-type Preview = { kind: 'node'; id: string; box: NodeLayout } |
+type Preview = { kind: 'node'; id: string; box: NodeLayout; guides?: Partial<BendPoint> } |
 { kind: 'route'; key: string; points: BendPoint[]; offsetY?: number };
 interface Gesture {
   kind: 'node' | 'resize' | 'edge' | 'bend';
@@ -77,22 +78,28 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   const rows = model.kind === 'sequence' ? sequenceRows(model.steps) : [];
   const rowPositions = sequenceRowPositions(displayDocument);
   // Reserve space to the left without changing any persisted participant/message coordinates.
-  // Use conservative Arial 16px character widths; the SVG export uses the same gutter.
-  const leftGutter = Math.max(0, ...rows.flatMap((row, index) => {
-    const label = sequenceLabelPosition(row, index, layout);
-    if (!label) return [];
-    const textWidth = row.text.split('').reduce((width, char) => width +
-      (/[ilI.,:;!'| ]/.test(char) ? 6 : /[ftr()\[\]]/.test(char) ? 8 :
-        /[WMm@%]/.test(char) ? 17 : /[A-Zw]/.test(char) ? 14 : char.charCodeAt(0) > 127 ? 20 : 11), 0);
-    return [textWidth + 16 - label.x];
+  // Use conservative Arial 32px character widths; the SVG export uses the same gutter.
+  const frames = sequenceFrames(rows, rowPositions, displayLayout, edges);
+  const savedEdges = preview ? canvasEdges(shown) : edges;
+  const savedFrames = preview ? sequenceFrames(rows, sequenceRowPositions(shown), layout, savedEdges) : frames;
+  const topGutter = Math.max(0, ...savedFrames.map(frame => 2 - frame.y));
+  const labels = savedEdges.filter(edge => edge.label).map(edge => ({
+    x: edgeLabelPosition(edge).x, halfWidth: estimateTextWidth(edge.label) / 2,
   }));
+  const leftGutter = Math.max(0, ...savedFrames.map(frame => 2 - frame.x), ...labels.map(label => label.halfWidth + 16 - label.x),
+    ...rows.flatMap((row, index) => {
+      const label = sequenceLabelPosition(row, index, layout);
+      return label ? [estimateTextWidth(row.text) + 16 - label.x] : [];
+    }));
   // A fixed viewBox during a gesture prevents the coordinate system moving under the pointer.
-  const savedEdges = canvasEdges(shown);
   const points = savedEdges.flatMap(edge => edge.points);
-  const width = Math.max(900, ...Object.values(layout).map(box => box.x + box.width + 60), ...points.map(p => p.x + 32)) + leftGutter;
-  const height = Math.max(480, ...Object.values(layout).map(box => box.y + box.height + 100),
+  const width = Math.max(900, ...savedFrames.map(frame => frame.x + frame.width + 2), ...Object.values(layout).map(box => box.x + box.width + 60),
+    ...points.map(p => p.x + 32), ...labels.map(label => label.x + label.halfWidth + 16)) + leftGutter;
+  const worldHeight = Math.max(480, ...savedFrames.map(frame => frame.y + frame.height + 35), ...Object.values(layout).map(box => box.y + box.height + 100),
     ...points.map(p => p.y + 40), model.kind === 'sequence'
     ? (sequenceRowPositions(shown).at(-1) ?? firstSequenceRow(layout)) + 65 : 0);
+
+  const height = worldHeight + topGutter;
 
   function releaseLayout() {
     const release = releaseInteraction.current;
@@ -110,7 +117,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     let bounds: DOMRect;
     try { bounds = element.getBBox(); }
     finally { if (transform !== null) element.setAttribute('transform', transform); }
-    setView(fitViewport({ x: bounds.x + leftGutter, y: bounds.y, width: bounds.width, height: bounds.height }, { width, height }));
+    setView(fitViewport({ x: bounds.x + leftGutter, y: bounds.y + topGutter, width: bounds.width, height: bounds.height }, { width, height }));
   }, [fitRequest]);
   function cancel() {
     if (pan.current) setView(pan.current.view);
@@ -198,11 +205,12 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   function calculate(current: Gesture, point: BendPoint): Preview {
     const dx = point.x - current.start.x, dy = point.y - current.start.y;
     if (current.kind === 'node' && current.box) {
-      const position = snapNode({
+      const requested = {
         x: Math.round(Math.max(0, current.box.x + dx)),
         y: Math.round(Math.max(0, current.box.y + dy))
-      }, current.id);
-      return { kind: 'node', id: current.id, box: { ...current.box, ...position } };
+      };
+      const { position, guides } = snapNode(requested, current.id);
+      return { kind: 'node', id: current.id, box: { ...current.box, ...position }, guides };
     }
     if (current.kind === 'resize' && current.box) {
       return {
@@ -299,7 +307,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     const lengths = [...(element?.querySelectorAll<SVGTextElement>('text[data-content]') ?? [])].map(text => text.getComputedTextLength());
     const count = node.kind === 'class' ? node.attributes.length + node.methods.length : 0;
     safely(() => onResize(node.id, Math.ceil(Math.max(100, ...lengths.map(length => length + 24))),
-      node.kind === 'class' ? Math.max(75, 60 + count * 18) : 70));
+      node.kind === 'class' ? classTextHeight(count) : 70));
   }
 
   function drawAllActivations() {
@@ -349,7 +357,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
 
       const y = activation.start >= 0 ? rowPositions[activation.start] : box.y + box.height / 2
 
-      const afterY = activation.end < rowPositions.length ? rowPositions[activation.end] : height - 35
+      const afterY = activation.end < rowPositions.length ? rowPositions[activation.end] : worldHeight - 35
 
       const h = afterY - y;
       return (
@@ -370,7 +378,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
 
   //엣지 끝의 마커 형식
   const MARKER_PATHS = {
-    arrow: 'M 0 0 L 10 5 L 0 10 L 10 5 z',
+    arrow: 'M 0 0 L 10 5 L 0 10',
     triangle: 'M 0 0 L 10 5 L 0 10 z',
     diamond: 'M 0 5 L 5 0 L 10 5 L 5 10 z',
   } as const;
@@ -436,8 +444,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   //엣지 그리기
   function drawEdge(edge: CanvasEdge) {
     //label : 꺾임점중 이름을 띄울 위치
-    const middle = edge.points[Math.floor(edge.points.length / 2)];
-    const label = edge.points.length === 2 ? { x: (edge.points[0].x + edge.points[1].x) / 2, y: (edge.points[0].y + edge.points[1].y) / 2 } : middle;
+    const label = edgeLabelPosition(edge);
 
     //꺾임점들의 좌표들를 polyline에 맞는 문법으로 변환
     const pointString = edge.points.map(p => `${p.x},${p.y}`).join(' ');
@@ -450,11 +457,14 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     };
 
     //끝점 형태 정의를 url로 전환
-    const markerURL = `url(#${canvasId}-${getMarkerId(edge.style)})`
+    const markerURL = edge.style.marker === 'none' ? undefined : `url(#${canvasId}-${getMarkerId(edge.style)})`;
 
     return (
       <g key={edge.key} data-route-key={edge.key} className="canvas-edge"
         onPointerDown={event => begin(event, { kind: 'edge', id: edge.key, edge })}>
+
+        {/* 이름 텍스트 */}
+        <text x={label.x} y={label.y - 10} textAnchor="middle">{edge.label}</text>
 
         {/* 클릭 감지용 선 */}
         <polyline className="edge-hit"
@@ -475,8 +485,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
             : { markerEnd: markerURL })}
           onDoubleClick={doubleClickLine} />
 
-        {/* 이름 텍스트 */}
-        <text x={label.x} y={label.y - 10} textAnchor="middle" fontSize="15">{edge.label}</text>
+
 
         {/* 꺾임점 */}
         {selectedEdge === edge.key && edge.points.slice(1, -1).map((point, index) =>
@@ -520,14 +529,21 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
         </defs>
         <rect className="canvas-background" width={width} height={height} fill="white" />
 
-        <g ref={world} className="canvas-world" transform={`translate(${viewport.x + leftGutter * viewport.scale} ${viewport.y}) scale(${viewport.scale})`}>
+        <g ref={world} className="canvas-world" fontFamily="Arial, sans-serif" fontSize={CANVAS_FONT_SIZE} transform={`translate(${viewport.x + leftGutter * viewport.scale} ${viewport.y + topGutter * viewport.scale}) scale(${viewport.scale})`}>
 
           {/* 시퀸스 다이어그램 participant 줄 */}
           {model.kind === 'sequence' && model.participants.map(participant => {
             const box = displayLayout[participant.id];
             return box && <line key={participant.id} x1={box.x + box.width / 2} y1={box.y + box.height}
-              x2={box.x + box.width / 2} y2={height - 35} stroke="#9da7b6" strokeDasharray="6 5" pointerEvents="none" />;
+              x2={box.x + box.width / 2} y2={worldHeight - 35} stroke="#9da7b6" strokeDasharray="6 5" pointerEvents="none" />;
           })}
+
+          {frames.map(frame =>
+            <g key={frame.id} className="sequence-frame" pointerEvents="none" fill="none" stroke="#9da7b6">
+              <rect x={frame.x} y={frame.y} width={frame.width} height={frame.height} />
+              {frame.dividers.map(y => <line key={y} x1={frame.x} x2={frame.x + frame.width}
+                y1={y} y2={y} strokeDasharray="5 4" />)}
+            </g>)}
 
           {/* Activation*/}
           {drawAllActivations()}
@@ -544,11 +560,16 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
               data-target-id={row.target}
               x={label.x} y={label.y}
               textAnchor={label.textAnchor}
-              fontSize="16" pointerEvents="none">
+              pointerEvents="none">
               {row.text}
             </text>;
           })}
 
+          {preview?.kind === 'node' && preview.guides &&
+            <g className="snap-guides" stroke="#3367d6" strokeDasharray="4 3" pointerEvents="none">
+              {preview.guides.x !== undefined && <line x1={preview.guides.x} x2={preview.guides.x} y1={0} y2={height} />}
+              {preview.guides.y !== undefined && <line y1={preview.guides.y} y2={preview.guides.y} x1={0} x2={width} />}
+            </g>}
           {/* 모든 노드 */}
           {nodes.map((node, index) => {
             const box = displayLayout[node.id];
@@ -563,11 +584,15 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
                 fill={box.color} stroke={active ? '#3367d6' : '#526078'} strokeWidth={active ? 3 : 1.5} />
               <clipPath id={clipId}><path d={`M${box.x + 4},${box.y + 4}h${Math.max(1, box.width - 8)}v${Math.max(1, box.height - 8)}h${-Math.max(1, box.width - 8)}z`} /></clipPath>
               <g clipPath={`url(#${clipId})`} pointerEvents="none">
-                <text data-content x={box.x + box.width / 2} y={box.y + 30} textAnchor="middle" fontSize="20" fontWeight="600" fill={foreground}>
+                <text data-content x={box.x + box.width / 2} y={box.y + 37} textAnchor="middle" fontWeight="600" fill={foreground}>
                   {node.kind === 'class' ? node.name : node.displayName}</text>
                 {node.kind === 'class' && <>
-                  <line x1={box.x} y1={box.y + 43} x2={box.x + box.width} y2={box.y + 43} stroke="#9da7b6" />
-                  {details.map((line, i) => <text data-content key={i} x={box.x + 12} y={box.y + 65 + i * 18} fontSize="13" fill={foreground}>{line}</text>)}
+                  <line x1={box.x} y1={box.y + CLASS_HEADER_HEIGHT} x2={box.x + box.width} y2={box.y + CLASS_HEADER_HEIGHT} stroke="#9da7b6" />
+                  {node.attributes.length > 0 && node.methods.length > 0 &&
+                    <line className="member-divider" x1={box.x + 4} x2={box.x + box.width - 4}
+                      y1={box.y + CLASS_HEADER_HEIGHT + node.attributes.length * MEMBER_ROW_HEIGHT} y2={box.y + CLASS_HEADER_HEIGHT + node.attributes.length * MEMBER_ROW_HEIGHT}
+                      stroke="#9da7b6" />}
+                  {details.map((line, i) => <text data-content key={i} x={box.x + 12} y={box.y + CLASS_HEADER_HEIGHT + 32 + i * MEMBER_ROW_HEIGHT} fill={foreground}>{line}</text>)}
                 </>}
               </g>
               {active && !disabled && <path className="resize-handle" aria-label={`${node.name} 크기 조절`}
