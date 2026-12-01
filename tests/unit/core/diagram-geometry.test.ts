@@ -27,9 +27,11 @@ describe('클래스 끝점 기하 [SPEC-2.3][SPEC-2.1]', () => {
       model: { kind: 'class', nodes: [], relations: [{ id: 'r', from: 'A', to: 'B', connector: '-->', label: '' }] } };
     const key = canvasEdges(doc)[0].key;
     doc.source = writeRouteAnchors('', key, { start: { side: 'bottom', ratio: 0.25 }, end: { side: 'top', ratio: 0.75 } });
-    expect(canvasEdges(doc)[0].points).toEqual([{ x: 107.5, y: 140 }, { x: 542.5, y: 70 }]);
+    expect(canvasEdges(doc)[0].points[0]).toEqual({ x: 107.5, y: 140 });
+    expect(canvasEdges(doc)[0].points.at(-1)).toEqual({ x: 542.5, y: 70 });
     doc.layout = { A: { ...box, x: 100, width: 400, height: 100 }, B: { ...box, x: 500 } };
-    expect(canvasEdges(doc)[0].points).toEqual([{ x: 200, y: 170 }, { x: 642.5, y: 70 }]);
+    expect(canvasEdges(doc)[0].points[0]).toEqual({ x: 200, y: 170 });
+    expect(canvasEdges(doc)[0].points.at(-1)).toEqual({ x: 642.5, y: 70 });
     expect(canvasEdges({ ...doc, layout: { A: box } })).toEqual([]);
   });
 });

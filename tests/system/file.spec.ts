@@ -257,12 +257,12 @@ test('class endpoints can be moved independently and survive save, reload and un
   const first = await coordinates();
   expect(Math.abs(first[0][0] - 155)).toBeLessThan(3);
   expect(first[0][1]).toBe(70);
-  expect(first[1]).toEqual([350,126]);
+  expect(first.at(-1)).toEqual([350,126]);
   await dragWorld(page, [350,126], [445,182]);
   const second = await coordinates();
   expect(second[0]).toEqual(first[0]);
-  expect(Math.abs(second[1][0] - 445)).toBeLessThan(3);
-  expect(second[1][1]).toBe(182);
+  expect(Math.abs(second.at(-1)![0] - 445)).toBeLessThan(3);
+  expect(second.at(-1)![1]).toBe(182);
   await expect(page.locator('.bend-handle')).toHaveCount(0);
   await source.press('ControlOrMeta+z');
   expect(await coordinates()).toEqual(first);

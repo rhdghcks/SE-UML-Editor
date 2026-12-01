@@ -164,6 +164,8 @@
 
 ## 자동 들여쓰기 회귀 케이스 (2026-12-02)
 
+클래스 자동 배치 회귀 **ST-39**: A와 B 사이에 C를 놓고 관계선이 C를 피하는지 확인한다. 자동선 선택 시 수동 꺾임점은 0개, 선 드래그 후 저장 점은 1개이며 Undo하면 자동 우회로 복귀한다. `tests/system/m3-editing.spec.ts`. 상세 정책은 [AUTO_LAYOUT.md](AUTO_LAYOUT.md).
+
 | ID | 절차 | 기대 결과 | 자동 테스트 |
 | --- | --- | --- | --- |
 | ST-38 | 들여쓴 코드 줄 끝 Enter → Undo → Redo → 한글 주석 입력 → Enter | 같은 공백 유지, 커서는 들여쓰기 뒤, 줄바꿈은 한 단계 이력, 한글 조합 보존 | `tests/system/editor.spec.ts` |

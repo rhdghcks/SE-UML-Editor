@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import type { LayoutMap } from '../../src/core/types';
 
-const boxes = {
+const boxes: LayoutMap = {
   'class:A': { x: 60, y: 70, width: 190, height: 112, color: '#ffffff', placement: 'auto' },
   'class:B': { x: 350, y: 70, width: 190, height: 112, color: '#ffffff', placement: 'auto' },
 };
@@ -25,6 +26,39 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up();
 }
 const node = (page: Page, id: string) => page.locator(`[data-node-id="${id}"] .node-box`);
+
+test('[ST-39] 자동 우회선은 수동 꺾임점 없이 객체를 피하고 드래그 한 번에 점 하나만 저장한다', {
+  tag: ['@SPEC-2.3', '@SPEC-3.1', '@SPEC-5.3'],
+}, async ({ page }) => {
+  await open(page, 'classDiagram\nA --> B : 연결\nclass C', {
+    ...boxes, 'class:B': { ...boxes['class:B'], x: 800 },
+    'class:C': { ...boxes['class:A'], x: 420 },
+  });
+  const line = page.locator('.edge-line');
+  const points = (await line.getAttribute('points'))!.split(' ').map(p => p.split(',').map(Number));
+  expect(points.length).toBeGreaterThan(2);
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    expect(a[0] === b[0] || a[1] === b[1]).toBe(true);
+    const crosses = a[1] === b[1] ? a[1] > 70 && a[1] < 182 && Math.max(a[0], b[0]) > 420 && Math.min(a[0], b[0]) < 610
+      : a[0] > 420 && a[0] < 610 && Math.max(a[1], b[1]) > 70 && Math.min(a[1], b[1]) < 182;
+    expect(crosses).toBe(false);
+  }
+  await page.getByRole('button', { name: '보기 초기화', exact: true }).click();
+  const index = points.findIndex((p, i) => i > 0 && p[1] === points[i - 1][1] && Math.abs(p[0] - points[i - 1][0]) > 100);
+  expect(index).toBeGreaterThan(0);
+  const grabbed = { x: (points[index][0] + points[index - 1][0]) / 2, y: points[index][1] };
+  const at = await screen(page, grabbed.x, grabbed.y);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.bend-handle')).toHaveCount(0);
+  await drag(page, grabbed, { x: grabbed.x, y: grabbed.y + 35 });
+  await expect(page.locator('.bend-handle')).toHaveCount(1);
+  const code = await page.getByRole('textbox', { name: 'Mermaid 코드' }).inputValue();
+  const route = code.split('\n').find(line => line.startsWith('%% @se-uml-route '));
+  expect(JSON.parse(route!.slice('%% @se-uml-route '.length)).points).toHaveLength(1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.bend-handle')).toHaveCount(0);
+});
 
 test('[ST-05] snaps nodes and unrelated edges, with a switch to disable snapping', {
   tag: ['@SPEC-2.1'],

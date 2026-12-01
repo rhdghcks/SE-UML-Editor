@@ -8,6 +8,32 @@ import { readRoutes, routeKeys } from '../../../src/core/manual-routes';
 const parser = new BasicMermaidParser();
 const grid = new GridLayout();
 describe('M2 layout [SPEC-3.1]', () => {
+  it('서로 연결되지 않은 두 계층 묶음을 나란히 배치한다', async () => {
+    const model = parser.parse('classDiagram\nA <|-- B\nC <|-- D');
+    if (model.kind !== 'class') throw new Error();
+    const boxes = grid.layout(model, {});
+    const result = await arrangeClasses(model, boxes, Object.keys(boxes));
+    expect(result['class:A'].y).toBe(result['class:C'].y);
+    expect(result['class:C'].x).toBeGreaterThan(result['class:A'].x + result['class:A'].width);
+  });
+  it.each(['Parent <|-- Child', 'Child --|> Parent', 'Child ..|> Parent'])('상속·구현의 상위 클래스를 위에 배치한다: %s', async relation => {
+    const model = parser.parse('classDiagram\n' + relation);
+    if (model.kind !== 'class') throw new Error();
+    const boxes = grid.layout(model, {});
+    const arranged = await arrangeClasses(model, boxes, Object.keys(boxes));
+    expect(arranged['class:Parent'].y + arranged['class:Parent'].height).toBeLessThan(arranged['class:Child'].y);
+  });
+
+  it('추가 객체를 멀리 이동한 기존 이웃 가까이 배치하고 기존 위치·크기·색상을 보존한다', async () => {
+    const model = parser.parse('classDiagram\nA --> B');
+    if (model.kind !== 'class') throw new Error();
+    const pinned = { x: 1600, y: 1200, width: 300, height: 160, color: '#ffeeaa', placement: 'manual' as const };
+    const boxes = grid.layout(model, { 'class:A': pinned });
+    const arranged = await arrangeClasses(model, boxes, ['class:B']);
+    expect(arranged['class:A']).toEqual(pinned);
+    expect(arranged['class:B'].x).toBeGreaterThan(1900);
+    expect(Math.abs(arranged['class:B'].y - 1200)).toBeLessThan(200);
+  });
   it('[IT-03] places related classes in layers while keeping existing boxes', async () => {
     const model = parser.parse('classDiagram\nA --> B');
     if (model.kind !== 'class') throw new Error();

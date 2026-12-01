@@ -87,7 +87,8 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
   const frames = sequenceFrames(rows, rowPositions, displayLayout, edges);
   const savedEdges = preview ? canvasEdges(shown) : edges;
   const savedFrames = preview ? sequenceFrames(rows, sequenceRowPositions(shown), layout, savedEdges) : frames;
-  const topGutter = Math.max(0, ...savedFrames.map(frame => 2 - frame.y));
+  const topGutter = Math.max(0, ...savedFrames.map(frame => 2 - frame.y),
+    ...savedEdges.flatMap(edge => [...edge.points.map(p => 2 - p.y), ...(edge.label ? [44 - edgeLabelPosition(edge).y] : [])]));
   const labels = savedEdges.filter(edge => edge.label).map(edge => ({
     x: edgeLabelPosition(edge).x, halfWidth: estimateTextWidth(edge.label) / 2,
   }));
@@ -222,7 +223,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
       };
     }
     const edge = current.edge!;
-    let bends = edge.points.slice(1, -1).map(p => ({ ...p }));
+    let bends = edge.automatic ? [] : edge.points.slice(1, -1).map(p => ({ ...p }));
     if (current.kind === 'anchor' && current.endpoint) {
       const box = current.document.layout[current.endpoint === 'start' ? edge.from : edge.to];
       return { kind: 'route', key: edge.key, points: bends,
@@ -230,7 +231,9 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     }
     if (current.kind === 'edge' && !edge.sequence && bends.length === 0) {
       // Project the grabbed point onto the original segment, then apply the drag delta once.
-      const grabbed = nearestPoint(current.start, edge.points[0], edge.points[1]);
+      const grabbed = edge.points.slice(1).map((p, i) => nearestPoint(current.start, edge.points[i], p))
+        .reduce((best, p) => Math.hypot(p.x - current.start.x, p.y - current.start.y) <
+          Math.hypot(best.x - current.start.x, best.y - current.start.y) ? p : best);
       return { kind: 'route', key: edge.key, points: [{ x: Math.max(0, grabbed.x + dx), y: Math.max(0, grabbed.y + dy) }] };
     }
     if (current.kind === 'edge' && edge.sequence) {
@@ -300,7 +303,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     } finally { cancel(); }
   }
   function addBend(edge: CanvasEdge, point: BendPoint) {
-    const bends = edge.points.slice(1, -1).map(p => ({ ...p }));
+    const bends = edge.automatic ? [] : edge.points.slice(1, -1).map(p => ({ ...p }));
     let index = 0, best = Infinity, added = edge.points[0];
     for (let i = 1; i < edge.points.length; i++) {
       const a = edge.points[i - 1], b = edge.points[i];
@@ -311,11 +314,12 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
     // A double-click on an existing bend must not create a coincident point.
     const existing = bends.findIndex(p => Math.hypot(p.x - added.x, p.y - added.y) < 1);
     if (existing >= 0) { setSelectedBend(existing); return; }
+    if (edge.automatic) index = 0;
     bends.splice(index, 0, added);
     safely(() => onRouteChange(edge.key, bends)); setSelectedBend(index);
   }
   function deleteBend() {
-    if (!activeEdge || selectedBend === null) return;
+    if (!activeEdge || activeEdge.automatic || selectedBend === null) return;
     const bends = activeEdge.points.slice(1, -1); bends.splice(selectedBend, 1);
     safely(() => onRouteChange(activeEdge.key, bends)); setSelectedBend(null);
   }
@@ -515,7 +519,7 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
 
 
         {/* 꺾임점 */}
-        {selectedEdge === edge.key && edge.points.slice(1, -1).map((point, index) =>
+        {selectedEdge === edge.key && !edge.automatic && edge.points.slice(1, -1).map((point, index) =>
           <circle key={index} className="bend-handle" aria-label={`꺾임점 ${index + 1}`} cx={point.x} cy={point.y} r="7"
             fill={selectedBend === index ? '#ffbd59' : 'white'} stroke="#3367d6" strokeWidth="2"
             onPointerDown={event => begin(event, { kind: 'bend', id: edge.key, edge, bend: index })}
@@ -532,8 +536,8 @@ export function DiagramCanvas({ document, disabled, onMove, onResize,
         <button aria-label="캔버스 확대" disabled={viewport.scale >= MAX_ZOOM} onClick={() => zoom(1.2)}>+</button>
         <button onClick={() => { cancel(); requestFit(value => value + 1); }}>보기 초기화</button>
         <button disabled={disabled || !selected || Boolean(selectedEdge)} onClick={fitText}>텍스트에 맞추기</button>
-        <button disabled={disabled || !activeEdge || selectedBend === null} onClick={deleteBend}>꺾임점 삭제</button>
-        <button disabled={disabled || !activeEdge || (activeEdge.points.length === 2 && !activeEdge.sequence?.storedOffsetY && !activeEdge.anchors?.start && !activeEdge.anchors?.end)}
+        <button disabled={disabled || !activeEdge || activeEdge.automatic || selectedBend === null} onClick={deleteBend}>꺾임점 삭제</button>
+        <button disabled={disabled || !activeEdge || ((activeEdge.automatic || activeEdge.points.length === 2) && !activeEdge.sequence?.storedOffsetY && !activeEdge.anchors?.start && !activeEdge.anchors?.end)}
           onClick={() => activeEdge && safely(() => {
             onRouteChange(activeEdge.key, [], activeEdge.sequence ? 0 : undefined, {}); setSelectedBend(null);
           })}>경로 초기화</button>
